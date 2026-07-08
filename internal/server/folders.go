@@ -18,9 +18,11 @@ type folderContentsResponse struct {
 }
 
 type listedFile struct {
-	ID       string `json:"id"`
-	FolderID string `json:"folder_id"`
-	Name     string `json:"name"`
+	ID          string `json:"id"`
+	FolderID    string `json:"folder_id"`
+	Name        string `json:"name"`
+	SizeBytes   int64  `json:"size_bytes"`
+	ContentType string `json:"content_type"`
 }
 
 type createFolderRequest struct {
@@ -55,11 +57,16 @@ func (a *App) handleGetFolder(w http.ResponseWriter, r *http.Request) {
 		respondError(w, http.StatusInternalServerError, "list folder")
 		return
 	}
+	childFiles, err := a.listChildFiles(r.Context(), currentUser.ID, folderID)
+	if err != nil {
+		respondError(w, http.StatusInternalServerError, "list folder")
+		return
+	}
 
 	respondJSON(w, http.StatusOK, folderContentsResponse{
 		Folder:  found,
 		Folders: childFolders,
-		Files:   []listedFile{},
+		Files:   childFiles,
 	})
 }
 
