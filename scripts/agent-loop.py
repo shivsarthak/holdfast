@@ -19,6 +19,7 @@ from typing import Iterable
 
 ROOT = Path(__file__).resolve().parents[1]
 AGENT_DIR = ROOT / ".agent"
+LOG_FILE = AGENT_DIR / "agent-loop.log"
 
 STATE_LABELS = {
     "agent-running": ("FBCA04", "Claimed by the local Codex agent loop"),
@@ -35,6 +36,37 @@ SKIP_LABELS = {
     "agent-failed",
     "agent-done",
 }
+
+
+def log(message: str) -> None:
+    AGENT_DIR.mkdir(exist_ok=True)
+    timestamp = datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")
+    line = f"[{timestamp}] {message}"
+    print(line, flush=True)
+    with LOG_FILE.open("a", encoding="utf-8") as handle:
+        handle.write(line + "\n")
+
+
+def format_for_log(args: list[str] | str, *, max_len: int = 500) -> str:
+    command = args if isinstance(args, str) else shlex.join(args)
+    if len(command) <= max_len:
+        return command
+    return command[: max_len - 15] + "... [truncated]"
+
+
+def command_env() -> dict[str, str]:
+    env = os.environ.copy()
+    path_entries = env.get("PATH", "").split(os.pathsep)
+    for candidate in [
+        "/usr/local/go/bin",
+        "/opt/homebrew/bin",
+        "/opt/homebrew/opt/go/bin",
+        "/usr/local/bin",
+    ]:
+        if Path(candidate).exists() and candidate not in path_entries:
+            path_entries.insert(0, candidate)
+    env["PATH"] = os.pathsep.join(path_entries)
+    return env
 
 
 @dataclass(frozen=True)
@@ -62,29 +94,36 @@ def run(
     input_text: str | None = None,
     env: dict[str, str] | None = None,
 ) -> CommandResult:
+    display = format_for_log(args)
+    log(f"run: {display}")
     proc = subprocess.run(
         args,
         cwd=cwd,
         input=input_text,
         text=True,
         capture_output=True,
-        env=env,
+        env=env or command_env(),
     )
     result = CommandResult(args, proc.returncode, proc.stdout, proc.stderr)
+    log(f"exit {proc.returncode}: {display}")
     if check and proc.returncode != 0:
         raise RuntimeError(format_command_failure(result))
     return result
 
 
 def run_shell(command: str, *, cwd: Path = ROOT, check: bool = True) -> CommandResult:
+    display = format_for_log(command)
+    log(f"run: {display}")
     proc = subprocess.run(
         command,
         cwd=cwd,
         shell=True,
         text=True,
         capture_output=True,
+        env=command_env(),
     )
     result = CommandResult([command], proc.returncode, proc.stdout, proc.stderr)
+    log(f"exit {proc.returncode}: {display}")
     if check and proc.returncode != 0:
         raise RuntimeError(format_command_failure(result))
     return result
@@ -97,6 +136,8 @@ def stream_run(
     stdout_file: Path | None = None,
     stderr_file: Path | None = None,
 ) -> int:
+    display = format_for_log(args)
+    log(f"start streaming: {display}")
     stdout_handle = stdout_file.open("w", encoding="utf-8") if stdout_file else None
     stderr_handle = stderr_file.open("w", encoding="utf-8") if stderr_file else None
     try:
@@ -106,6 +147,7 @@ def stream_run(
             stdout=stdout_handle or subprocess.PIPE,
             stderr=stderr_handle or subprocess.PIPE,
             text=True,
+            env=command_env(),
         )
         if stdout_handle is None and proc.stdout is not None:
             for line in proc.stdout:
@@ -113,7 +155,9 @@ def stream_run(
         if stderr_handle is None and proc.stderr is not None:
             for line in proc.stderr:
                 print(line, end="", file=sys.stderr)
-        return proc.wait()
+        code = proc.wait()
+        log(f"stream exit {code}: {display}")
+        return code
     finally:
         if stdout_handle:
             stdout_handle.close()
@@ -136,11 +180,13 @@ def gh_json(args: list[str]) -> object:
 
 
 def ensure_agent_labels(repo: str) -> None:
+    log(f"checking agent labels in {repo}")
     raw_labels = run(["gh", "label", "list", "--repo", repo, "--limit", "200"]).stdout
     existing = {line.split("\t", 1)[0] for line in raw_labels.splitlines() if line.strip()}
     for label, (color, description) in STATE_LABELS.items():
         if label in existing:
             continue
+        log(f"creating missing label: {label}")
         run(
             [
                 "gh",
@@ -162,15 +208,20 @@ def current_branch() -> str:
 
 
 def ensure_clean_main(remote: str, branch: str) -> None:
+    log(f"ensuring clean {branch} from {remote}")
     if current_branch() != branch:
+        log(f"checking out {branch}")
         run(["git", "checkout", branch])
     run(["git", "pull", "--ff-only", remote, branch])
     status = run(["git", "status", "--porcelain"]).stdout.strip()
     if status:
+        log("worktree is dirty before task start")
         raise RuntimeError(f"Worktree is not clean before starting:\n{status}")
+    log("worktree clean")
 
 
 def fetch_open_issues(repo: str) -> list[Issue]:
+    log(f"fetching open issues from {repo}")
     data = gh_json(
         [
             "issue",
@@ -221,20 +272,31 @@ def eligible_issue(issues: Iterable[Issue]) -> Issue | None:
     open_numbers = {issue.number for issue in issues}
     candidates: list[Issue] = []
     for issue in issues:
+        skip_reason = ""
         if "ready-for-agent" not in issue.labels:
+            skip_reason = "missing ready-for-agent"
+        elif issue.labels & SKIP_LABELS:
+            skip_reason = "has skip label " + ",".join(sorted(issue.labels & SKIP_LABELS))
+        elif not has_task_shape(issue):
+            skip_reason = "missing task shape"
+        else:
+            blockers = blocked_by_numbers(issue.body)
+            open_blockers = blockers & open_numbers
+            if open_blockers:
+                skip_reason = "blocked by " + ",".join(f"#{number}" for number in sorted(open_blockers))
+        if skip_reason:
+            log(f"skip issue #{issue.number}: {skip_reason}")
             continue
-        if issue.labels & SKIP_LABELS:
-            continue
-        if not has_task_shape(issue):
-            continue
-        blockers = blocked_by_numbers(issue.body)
-        if blockers & open_numbers:
-            continue
+        log(f"candidate issue #{issue.number}: {issue.title}")
         candidates.append(issue)
-    return min(candidates, key=lambda issue: issue.number, default=None)
+    selected = min(candidates, key=lambda issue: issue.number, default=None)
+    if selected:
+        log(f"selected issue #{selected.number}: {selected.title}")
+    return selected
 
 
 def label_issue(repo: str, issue: Issue, *, add: list[str] = [], remove: list[str] = []) -> None:
+    log(f"updating issue #{issue.number} labels add={add or []} remove={remove or []}")
     cmd = ["gh", "issue", "edit", str(issue.number), "--repo", repo]
     for label in add:
         cmd.extend(["--add-label", label])
@@ -244,6 +306,7 @@ def label_issue(repo: str, issue: Issue, *, add: list[str] = [], remove: list[st
 
 
 def comment_issue(repo: str, issue: Issue, body: str) -> None:
+    log(f"commenting on issue #{issue.number}")
     run(["gh", "issue", "comment", str(issue.number), "--repo", repo, "--body", body])
 
 
@@ -301,6 +364,8 @@ def build_repair_prompt(issue: Issue, verification_log: str) -> str:
 
 
 def run_codex(issue: Issue, args: argparse.Namespace, *, repair_log: str | None = None) -> int:
+    phase = "repair" if repair_log else "implementation"
+    log(f"preparing Codex {phase} prompt for issue #{issue.number}")
     AGENT_DIR.mkdir(exist_ok=True)
     prompt = build_repair_prompt(issue, repair_log) if repair_log else build_prompt(issue)
     prompt_file = AGENT_DIR / f"issue-{issue.number}-prompt.md"
@@ -329,7 +394,9 @@ def run_codex(issue: Issue, args: argparse.Namespace, *, repair_log: str | None 
     else:
         cmd.append(prompt)
 
-    print(f"Running Codex for issue #{issue.number}...")
+    log(f"running Codex {phase} for issue #{issue.number}")
+    log(f"Codex JSONL events: {events_file}")
+    log(f"Codex stderr log: {stderr_file}")
     return stream_run(cmd, stdout_file=events_file, stderr_file=stderr_file)
 
 
@@ -360,11 +427,13 @@ def verification_commands(extra: list[str]) -> list[str]:
 def run_verification(extra: list[str]) -> tuple[bool, str]:
     commands = verification_commands(extra)
     if not commands:
+        log("verification failed: no commands available")
         return False, "No verification commands were available after Codex ran."
 
+    log(f"starting verification with {len(commands)} command(s)")
     chunks: list[str] = []
     for command in commands:
-        print(f"Verifying: {command}")
+        log(f"verifying: {command}")
         result = run_shell(command, check=False)
         chunks.append(f"$ {command}\n")
         if result.stdout:
@@ -373,7 +442,10 @@ def run_verification(extra: list[str]) -> tuple[bool, str]:
             chunks.append(result.stderr)
         chunks.append(f"\n[exit {result.returncode}]\n\n")
         if result.returncode != 0:
+            log(f"verification failed: {command}")
             return False, "".join(chunks)
+        log(f"verification passed: {command}")
+    log("verification passed")
     return True, "".join(chunks)
 
 
@@ -382,20 +454,24 @@ def has_worktree_changes() -> bool:
 
 
 def commit_and_push(issue: Issue, remote: str, branch: str) -> None:
+    log(f"committing issue #{issue.number} changes")
     run(["git", "add", "-A"])
     if not has_worktree_changes():
         raise RuntimeError("No changes to commit after verification.")
     message = f"{issue.title}\n\nCloses #{issue.number}"
     run(["git", "commit", "-m", message])
+    log(f"pushing {branch} to {remote}")
     run(["git", "push", remote, branch])
 
 
 def close_issue(repo: str, issue: Issue) -> None:
+    log(f"closing issue #{issue.number}")
     run(["gh", "issue", "close", str(issue.number), "--repo", repo, "--comment", "Implemented and pushed to main by the local Codex agent loop."])
 
 
 def write_run_summary(issue: Issue, verification_log: str, status: str) -> None:
     AGENT_DIR.mkdir(exist_ok=True)
+    log(f"writing run summary for issue #{issue.number}: {status}")
     summary = textwrap.dedent(
         f"""
         # Agent loop run
@@ -415,19 +491,22 @@ def write_run_summary(issue: Issue, verification_log: str, status: str) -> None:
 
 
 def task_once(args: argparse.Namespace) -> bool:
+    log("starting task selection")
     if not args.dry_run:
         ensure_clean_main(args.remote, args.branch)
     issues = fetch_open_issues(args.repo)
+    log(f"fetched {len(issues)} open issue(s)")
     issue = eligible_issue(issues)
     if issue is None:
-        print("No eligible issue found.")
+        log("no eligible issue found")
         return False
 
     blockers = ", ".join(f"#{number}" for number in sorted(blocked_by_numbers(issue.body))) or "none"
-    print(f"Next issue: #{issue.number} {issue.title}")
-    print(f"Blocked by: {blockers}")
+    log(f"next issue: #{issue.number} {issue.title}")
+    log(f"blocked by: {blockers}")
 
     if args.dry_run:
+        log("dry run complete")
         return False
 
     label_issue(args.repo, issue, add=["agent-running"])
@@ -440,13 +519,14 @@ def task_once(args: argparse.Namespace) -> bool:
         attempts = 0
         while not ok and attempts < args.repair_attempts:
             attempts += 1
-            print(f"Verification failed; asking Codex for repair attempt {attempts}.")
+            log(f"verification failed; starting Codex repair attempt {attempts}")
             code = run_codex(issue, args, repair_log=verification_log)
             if code != 0:
                 raise RuntimeError(f"codex repair failed with exit code {code}")
             ok, verification_log = run_verification(args.verify)
 
         if not ok:
+            log(f"issue #{issue.number} failed after {attempts} repair attempt(s)")
             write_run_summary(issue, verification_log, "failed")
             comment_issue(
                 args.repo,
@@ -462,8 +542,10 @@ def task_once(args: argparse.Namespace) -> bool:
         label_issue(args.repo, issue, add=["agent-done"], remove=["agent-running"])
         if args.close_issues:
             close_issue(args.repo, issue)
+        log(f"issue #{issue.number} completed")
         return True
     except Exception as exc:
+        log(f"issue #{issue.number} failed: {exc}")
         try:
             label_issue(args.repo, issue, add=["agent-failed"], remove=["agent-running"])
         except Exception:
@@ -491,16 +573,19 @@ def parse_args() -> argparse.Namespace:
 def main() -> int:
     args = parse_args()
     os.chdir(ROOT)
+    log("agent loop starting")
+    log(f"repo={args.repo} branch={args.branch} max_tasks={args.max_tasks} dry_run={args.dry_run}")
     if not args.no_label_setup and not args.dry_run:
         ensure_agent_labels(args.repo)
 
     completed = 0
     while completed < args.max_tasks:
+        log(f"loop iteration {completed + 1} of {args.max_tasks}")
         did_work = task_once(args)
         if not did_work:
             break
         completed += 1
-    print(f"Completed {completed} task(s).")
+    log(f"completed {completed} task(s)")
     return 0
 
 

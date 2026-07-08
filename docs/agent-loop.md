@@ -54,6 +54,22 @@ The runner will:
 7. push `main`
 8. move labels from `agent-running` to `agent-done`
 
+## Watch progress
+
+The runner prints timestamped state changes and appends the same status lines to
+`.agent/agent-loop.log`. In another terminal:
+
+```bash
+tail -f .agent/agent-loop.log
+```
+
+Per-issue Codex details are written under `.agent/`, for example:
+
+- `.agent/issue-2-codex-events.jsonl`
+- `.agent/issue-2-codex-stderr.log`
+- `.agent/issue-2-last-message.md`
+- `.agent/issue-2-summary.md`
+
 ## Safer defaults
 
 Use one task per run until the first few backend slices are stable. Later, a
