@@ -94,15 +94,22 @@ func (a *App) routes() {
 	a.mux.Handle("POST /api/folders/{id}/uploads", a.requireAuth(http.HandlerFunc(a.handleCreateUpload)))
 	a.mux.Handle("POST /api/folders/{id}/move", a.requireAuth(http.HandlerFunc(a.handleMoveItems)))
 	a.mux.Handle("POST /api/folders/{id}/copy", a.requireAuth(http.HandlerFunc(a.handleCopyItems)))
+	a.mux.Handle("POST /api/folders/{id}/share-links", a.requireAuth(http.HandlerFunc(a.handleCreateFolderShareLink)))
 	a.mux.Handle("GET /api/trash", a.requireAuth(http.HandlerFunc(a.handleListTrash)))
 	a.mux.Handle("DELETE /api/trash", a.requireAuth(http.HandlerFunc(a.handleEmptyTrash)))
 	a.mux.Handle("POST /api/trash/files/{id}/restore", a.requireAuth(http.HandlerFunc(a.handleRestoreFile)))
 	a.mux.Handle("POST /api/trash/folders/{id}/restore", a.requireAuth(http.HandlerFunc(a.handleRestoreFolder)))
+	a.mux.Handle("GET /api/share-links/{token}", http.HandlerFunc(a.handleResolveShareLink))
+	a.mux.Handle("DELETE /api/share-links/{id}", a.requireAuth(http.HandlerFunc(a.handleRevokeShareLink)))
+	a.mux.Handle("GET /api/share-links/{token}/download", http.HandlerFunc(a.handleDownloadSharedLinkFile))
+	a.mux.Handle("GET /api/share-links/{token}/files/{id}/download", http.HandlerFunc(a.handleDownloadSharedFile))
+	a.mux.Handle("GET /api/share-links/{token}/folders/{id}", http.HandlerFunc(a.handleListSharedFolder))
 	a.mux.Handle("HEAD /api/uploads/{id}", a.requireAuth(http.HandlerFunc(a.handleHeadUpload)))
 	a.mux.Handle("PATCH /api/uploads/{id}", a.requireAuth(http.HandlerFunc(a.handlePatchUpload)))
 	a.mux.Handle("PATCH /api/files/{id}", a.requireAuth(http.HandlerFunc(a.handleRenameFile)))
 	a.mux.Handle("DELETE /api/files/{id}", a.requireAuth(http.HandlerFunc(a.handleDeleteFile)))
 	a.mux.Handle("GET /api/files/{id}/download", a.requireAuth(http.HandlerFunc(a.handleDownloadFile)))
+	a.mux.Handle("POST /api/files/{id}/share-links", a.requireAuth(http.HandlerFunc(a.handleCreateFileShareLink)))
 }
 
 func (a *App) handleHealthz(w http.ResponseWriter, r *http.Request) {

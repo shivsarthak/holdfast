@@ -299,7 +299,11 @@ func (a *App) handleDownloadFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	diskFile, err := os.Open(filepath.Join(folderPath, file.Name))
+	a.serveFileDownload(w, r, file, filepath.Join(folderPath, file.Name))
+}
+
+func (a *App) serveFileDownload(w http.ResponseWriter, r *http.Request, file fileRecord, path string) {
+	diskFile, err := os.Open(path)
 	if errors.Is(err, os.ErrNotExist) {
 		respondError(w, http.StatusInternalServerError, "file bytes missing")
 		return
