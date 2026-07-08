@@ -87,6 +87,8 @@ func (a *App) routes() {
 	a.mux.Handle("GET /api/users", a.requireAdmin(http.HandlerFunc(a.handleListUsers)))
 	a.mux.Handle("POST /api/users", a.requireAdmin(http.HandlerFunc(a.handleCreateUser)))
 	a.mux.Handle("DELETE /api/users/{id}", a.requireAdmin(http.HandlerFunc(a.handleDeleteUser)))
+	a.mux.Handle("GET /api/search", a.requireAuth(http.HandlerFunc(a.handleSearch)))
+	a.mux.Handle("GET /api/storage-usage", a.requireAuth(http.HandlerFunc(a.handleStorageUsage)))
 	a.mux.Handle("GET /api/folders/{id}", a.requireAuth(http.HandlerFunc(a.handleGetFolder)))
 	a.mux.Handle("PATCH /api/folders/{id}", a.requireAuth(http.HandlerFunc(a.handleRenameFolder)))
 	a.mux.Handle("DELETE /api/folders/{id}", a.requireAuth(http.HandlerFunc(a.handleDeleteFolder)))
