@@ -1,0 +1,247 @@
+package server
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+)
+
+type folderContentsResponse struct {
+	Folder  folder       `json:"folder"`
+	Folders []folder     `json:"folders"`
+	Files   []listedFile `json:"files"`
+}
+
+type listedFile struct {
+	ID       string `json:"id"`
+	FolderID string `json:"folder_id"`
+	Name     string `json:"name"`
+}
+
+type createFolderRequest struct {
+	Name string `json:"name"`
+}
+
+func (a *App) handleGetFolder(w http.ResponseWriter, r *http.Request) {
+	currentUser, ok := userFromContext(r.Context())
+	if !ok {
+		respondError(w, http.StatusUnauthorized, "authentication required")
+		return
+	}
+
+	folderID := strings.TrimSpace(r.PathValue("id"))
+	if folderID == "" {
+		respondError(w, http.StatusNotFound, "folder not found")
+		return
+	}
+
+	found, err := a.readOwnedFolder(r.Context(), a.db, currentUser.ID, folderID)
+	if err == sql.ErrNoRows {
+		respondError(w, http.StatusNotFound, "folder not found")
+		return
+	}
+	if err != nil {
+		respondError(w, http.StatusInternalServerError, "read folder")
+		return
+	}
+
+	childFolders, err := a.listChildFolders(r.Context(), currentUser.ID, folderID)
+	if err != nil {
+		respondError(w, http.StatusInternalServerError, "list folder")
+		return
+	}
+
+	respondJSON(w, http.StatusOK, folderContentsResponse{
+		Folder:  found,
+		Folders: childFolders,
+		Files:   []listedFile{},
+	})
+}
+
+func (a *App) handleCreateFolder(w http.ResponseWriter, r *http.Request) {
+	currentUser, ok := userFromContext(r.Context())
+	if !ok {
+		respondError(w, http.StatusUnauthorized, "authentication required")
+		return
+	}
+
+	parentID := strings.TrimSpace(r.PathValue("id"))
+	if parentID == "" {
+		respondError(w, http.StatusNotFound, "folder not found")
+		return
+	}
+
+	var createRequest createFolderRequest
+	decoder := json.NewDecoder(r.Body)
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&createRequest); err != nil {
+		respondError(w, http.StatusBadRequest, "invalid json")
+		return
+	}
+	folderName, ok := normalizeFolderName(createRequest.Name)
+	if !ok {
+		respondError(w, http.StatusBadRequest, "folder name is invalid")
+		return
+	}
+
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	created := folder{
+		ID:       randomID(),
+		UserID:   currentUser.ID,
+		ParentID: &parentID,
+		Name:     folderName,
+	}
+
+	tx, err := a.db.BeginTx(r.Context(), nil)
+	if err != nil {
+		respondError(w, http.StatusInternalServerError, "begin create folder")
+		return
+	}
+	defer tx.Rollback()
+
+	parentPath, err := a.folderDiskPath(r.Context(), tx, currentUser.ID, parentID)
+	if err == sql.ErrNoRows {
+		respondError(w, http.StatusNotFound, "folder not found")
+		return
+	}
+	if err != nil {
+		respondError(w, http.StatusInternalServerError, "resolve folder path")
+		return
+	}
+
+	_, err = tx.ExecContext(r.Context(), `
+INSERT INTO folders (id, user_id, parent_id, name, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?)`,
+		created.ID, created.UserID, parentID, created.Name, now, now)
+	if err != nil {
+		respondError(w, http.StatusConflict, "folder already exists")
+		return
+	}
+
+	createdPath := filepath.Join(parentPath, created.Name)
+	if err := os.Mkdir(createdPath, 0o750); err != nil {
+		respondError(w, http.StatusInternalServerError, "create folder directory")
+		return
+	}
+
+	if err := tx.Commit(); err != nil {
+		_ = os.Remove(createdPath)
+		respondError(w, http.StatusInternalServerError, "finish create folder")
+		return
+	}
+
+	respondJSON(w, http.StatusCreated, map[string]folder{"folder": created})
+}
+
+type folderReader interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}
+
+func (a *App) readOwnedFolder(ctx context.Context, reader folderReader, userID, folderID string) (folder, error) {
+	var found folder
+	var parentID sql.NullString
+	err := reader.QueryRowContext(ctx, `
+SELECT id, user_id, parent_id, name
+FROM folders
+WHERE id = ? AND user_id = ?`,
+		folderID, userID,
+	).Scan(&found.ID, &found.UserID, &parentID, &found.Name)
+	if parentID.Valid {
+		found.ParentID = &parentID.String
+	}
+	return found, err
+}
+
+func (a *App) listChildFolders(ctx context.Context, userID, parentID string) ([]folder, error) {
+	rows, err := a.db.QueryContext(ctx, `
+SELECT id, user_id, parent_id, name
+FROM folders
+WHERE user_id = ? AND parent_id = ?
+ORDER BY lower(name), name`,
+		userID, parentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	folders := []folder{}
+	for rows.Next() {
+		var child folder
+		var childParentID sql.NullString
+		if err := rows.Scan(&child.ID, &child.UserID, &childParentID, &child.Name); err != nil {
+			return nil, err
+		}
+		if childParentID.Valid {
+			child.ParentID = &childParentID.String
+		}
+		folders = append(folders, child)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return folders, nil
+}
+
+func (a *App) folderDiskPath(ctx context.Context, tx *sql.Tx, userID, folderID string) (string, error) {
+	rows, err := tx.QueryContext(ctx, `
+WITH RECURSIVE ancestors(id, parent_id, name, depth) AS (
+	SELECT id, parent_id, name, 0
+	FROM folders
+	WHERE id = ? AND user_id = ?
+	UNION ALL
+	SELECT folders.id, folders.parent_id, folders.name, ancestors.depth + 1
+	FROM folders
+	JOIN ancestors ON folders.id = ancestors.parent_id
+	WHERE folders.user_id = ?
+)
+SELECT id, parent_id, name
+FROM ancestors
+ORDER BY depth DESC`,
+		folderID, userID, userID)
+	if err != nil {
+		return "", err
+	}
+	defer rows.Close()
+
+	pathParts := []string{a.userRootPath(userID)}
+	found := false
+	rootFound := false
+	for rows.Next() {
+		found = true
+
+		var id string
+		var parentID sql.NullString
+		var name string
+		if err := rows.Scan(&id, &parentID, &name); err != nil {
+			return "", err
+		}
+		if !parentID.Valid {
+			rootFound = true
+			continue
+		}
+		pathParts = append(pathParts, name)
+	}
+	if err := rows.Err(); err != nil {
+		return "", err
+	}
+	if !found || !rootFound {
+		return "", sql.ErrNoRows
+	}
+	return filepath.Join(pathParts...), nil
+}
+
+func normalizeFolderName(name string) (string, bool) {
+	name = strings.TrimSpace(name)
+	if name == "" || name == "." || name == ".." {
+		return "", false
+	}
+	if strings.ContainsAny(name, `/\`+"\x00") {
+		return "", false
+	}
+	return name, true
+}

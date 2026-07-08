@@ -353,42 +353,6 @@ func (a *App) handleDeleteUser(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func (a *App) handleGetFolder(w http.ResponseWriter, r *http.Request) {
-	currentUser, ok := userFromContext(r.Context())
-	if !ok {
-		respondError(w, http.StatusUnauthorized, "authentication required")
-		return
-	}
-
-	folderID := strings.TrimSpace(r.PathValue("id"))
-	if folderID == "" {
-		respondError(w, http.StatusNotFound, "folder not found")
-		return
-	}
-
-	var found folder
-	var parentID sql.NullString
-	err := a.db.QueryRowContext(r.Context(), `
-SELECT id, user_id, parent_id, name
-FROM folders
-WHERE id = ? AND user_id = ?`,
-		folderID, currentUser.ID,
-	).Scan(&found.ID, &found.UserID, &parentID, &found.Name)
-	if err == sql.ErrNoRows {
-		respondError(w, http.StatusNotFound, "folder not found")
-		return
-	}
-	if err != nil {
-		respondError(w, http.StatusInternalServerError, "read folder")
-		return
-	}
-	if parentID.Valid {
-		found.ParentID = &parentID.String
-	}
-
-	respondJSON(w, http.StatusOK, map[string]folder{"folder": found})
-}
-
 func (a *App) requireAuth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		currentUser, ok := a.authenticate(r)
