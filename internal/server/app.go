@@ -17,17 +17,22 @@ type App struct {
 	db  *sql.DB
 	mux *http.ServeMux
 
+	ctx    context.Context
 	cancel func()
 	wg     sync.WaitGroup
+
+	previewer Previewer
 }
 
 func New(cfg config.Config, database *sql.DB) *App {
 	ctx, cancel := context.WithCancel(context.Background())
 	app := &App{
-		cfg:    cfg,
-		db:     database,
-		mux:    http.NewServeMux(),
-		cancel: cancel,
+		cfg:       cfg,
+		db:        database,
+		mux:       http.NewServeMux(),
+		ctx:       ctx,
+		cancel:    cancel,
+		previewer: NewDiskPreviewer(cfg.DataDir),
 	}
 	app.routes()
 	app.startTrashPurger(ctx)
@@ -55,6 +60,10 @@ func (a *App) Config() config.Config {
 
 func (a *App) DB() *sql.DB {
 	return a.db
+}
+
+func (a *App) SetPreviewer(previewer Previewer) {
+	a.previewer = previewer
 }
 
 func (a *App) ExternalBaseURL(r *http.Request) *url.URL {
@@ -110,6 +119,7 @@ func (a *App) routes() {
 	a.mux.Handle("PATCH /api/uploads/{id}", a.requireAuth(http.HandlerFunc(a.handlePatchUpload)))
 	a.mux.Handle("PATCH /api/files/{id}", a.requireAuth(http.HandlerFunc(a.handleRenameFile)))
 	a.mux.Handle("DELETE /api/files/{id}", a.requireAuth(http.HandlerFunc(a.handleDeleteFile)))
+	a.mux.Handle("GET /api/files/{id}/preview", a.requireAuth(http.HandlerFunc(a.handleGetFilePreview)))
 	a.mux.Handle("GET /api/files/{id}/download", a.requireAuth(http.HandlerFunc(a.handleDownloadFile)))
 	a.mux.Handle("POST /api/files/{id}/share-links", a.requireAuth(http.HandlerFunc(a.handleCreateFileShareLink)))
 }

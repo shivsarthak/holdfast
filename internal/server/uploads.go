@@ -39,6 +39,11 @@ type uploadSession struct {
 	CompletedFileID sql.NullString
 }
 
+type completedUpload struct {
+	file     fileRecord
+	diskPath string
+}
+
 func (a *App) handleCreateUpload(w http.ResponseWriter, r *http.Request) {
 	currentUser, ok := userFromContext(r.Context())
 	if !ok {
@@ -239,19 +244,20 @@ func (a *App) handlePatchUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var completed *fileRecord
+	var completed *completedUpload
 	if upload.OffsetBytes == upload.LengthBytes {
 		completed, err = a.completeUpload(r, currentUser.ID, upload)
 		if err != nil {
 			respondError(w, http.StatusInternalServerError, "complete upload")
 			return
 		}
+		a.schedulePreview(completed.file, completed.diskPath)
 	}
 
 	setTusHeaders(w)
 	w.Header().Set("Upload-Offset", strconv.FormatInt(upload.OffsetBytes, 10))
 	if completed != nil {
-		w.Header().Set("Cloud-File-ID", completed.ID)
+		w.Header().Set("Cloud-File-ID", completed.file.ID)
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -370,7 +376,7 @@ WHERE id = ? AND user_id = ?`,
 	return nil
 }
 
-func (a *App) completeUpload(r *http.Request, userID string, upload uploadSession) (*fileRecord, error) {
+func (a *App) completeUpload(r *http.Request, userID string, upload uploadSession) (*completedUpload, error) {
 	tempPath := a.uploadTempPath(userID, upload.ID)
 	tx, err := a.db.BeginTx(r.Context(), nil)
 	if err != nil {
@@ -422,7 +428,7 @@ WHERE id = ? AND user_id = ? AND completed_file_id IS NULL`,
 		return nil, err
 	}
 	_ = os.Remove(tempPath)
-	return &file, nil
+	return &completedUpload{file: file, diskPath: finalPath}, nil
 }
 
 func (a *App) availableFileName(ctx context.Context, tx *sql.Tx, userID, folderID, folderPath, requestedName string) (string, error) {
