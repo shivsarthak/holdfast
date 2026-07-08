@@ -420,13 +420,37 @@ WHERE id = ? AND user_id = ? AND completed_file_id IS NULL`,
 	}
 
 	finalPath := filepath.Join(folderPath, finalName)
+	createdFinal := false
+	committed := false
+	defer func() {
+		if createdFinal && !committed {
+			_ = os.Remove(finalPath)
+		}
+	}()
 	if err := linkOrCopyExclusive(tempPath, finalPath); err != nil {
 		return nil, err
 	}
-	if err := tx.Commit(); err != nil {
-		_ = os.Remove(finalPath)
+	createdFinal = true
+	stat, err := os.Stat(finalPath)
+	if err != nil {
 		return nil, err
 	}
+	contentHash, err := defaultHashFile(finalPath)
+	if err != nil {
+		return nil, err
+	}
+	_, err = tx.ExecContext(r.Context(), `
+UPDATE files
+SET content_hash = ?, disk_mtime_unix_nano = ?
+WHERE id = ? AND user_id = ?`,
+		contentHash, stat.ModTime().UTC().UnixNano(), file.ID, userID)
+	if err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	committed = true
 	_ = os.Remove(tempPath)
 	return &completedUpload{file: file, diskPath: finalPath}, nil
 }

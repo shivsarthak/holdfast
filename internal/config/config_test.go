@@ -32,6 +32,9 @@ func TestLoadFromEnvDefaults(t *testing.T) {
 	if cfg.TrashPurgeInterval != DefaultTrashPurgeInterval {
 		t.Fatalf("TrashPurgeInterval = %s, want %s", cfg.TrashPurgeInterval, DefaultTrashPurgeInterval)
 	}
+	if cfg.ReconcileInterval != DefaultReconcileInterval {
+		t.Fatalf("ReconcileInterval = %s, want %s", cfg.ReconcileInterval, DefaultReconcileInterval)
+	}
 }
 
 func TestLoadFromEnvOverrides(t *testing.T) {
@@ -41,6 +44,7 @@ func TestLoadFromEnvOverrides(t *testing.T) {
 		EnvPublicBaseURL:      "https://cloud.example/base/",
 		EnvTrashRetention:     "24h",
 		EnvTrashPurgeInterval: "5m",
+		EnvReconcileInterval:  "10m",
 	}
 
 	cfg, err := LoadFromEnv(func(key string) (string, bool) {
@@ -72,6 +76,9 @@ func TestLoadFromEnvOverrides(t *testing.T) {
 	if cfg.TrashPurgeInterval.String() != "5m0s" {
 		t.Fatalf("TrashPurgeInterval = %s, want 5m0s", cfg.TrashPurgeInterval)
 	}
+	if cfg.ReconcileInterval.String() != "10m0s" {
+		t.Fatalf("ReconcileInterval = %s, want 10m0s", cfg.ReconcileInterval)
+	}
 }
 
 func TestLoadFromEnvRejectsInvalidValues(t *testing.T) {
@@ -98,6 +105,10 @@ func TestLoadFromEnvRejectsInvalidValues(t *testing.T) {
 		{
 			name:   "trash purge interval negative",
 			values: map[string]string{EnvTrashPurgeInterval: "-1s"},
+		},
+		{
+			name:   "reconcile interval invalid",
+			values: map[string]string{EnvReconcileInterval: "often"},
 		},
 	}
 

@@ -22,6 +22,9 @@ type App struct {
 	wg     sync.WaitGroup
 
 	previewer Previewer
+
+	reconcileMu       sync.Mutex
+	reconcileHashFile hashFileFunc
 }
 
 func New(cfg config.Config, database *sql.DB) *App {
@@ -34,8 +37,10 @@ func New(cfg config.Config, database *sql.DB) *App {
 		cancel:    cancel,
 		previewer: NewDiskPreviewer(cfg.DataDir),
 	}
+	app.reconcileHashFile = defaultHashFile
 	app.routes()
 	app.startTrashPurger(ctx)
+	app.startReconciler(ctx)
 	return app
 }
 
@@ -96,6 +101,7 @@ func (a *App) routes() {
 	a.mux.Handle("GET /api/users", a.requireAdmin(http.HandlerFunc(a.handleListUsers)))
 	a.mux.Handle("POST /api/users", a.requireAdmin(http.HandlerFunc(a.handleCreateUser)))
 	a.mux.Handle("DELETE /api/users/{id}", a.requireAdmin(http.HandlerFunc(a.handleDeleteUser)))
+	a.mux.Handle("POST /api/admin/reconcile", a.requireAdmin(http.HandlerFunc(a.handleReconcile)))
 	a.mux.Handle("GET /api/search", a.requireAuth(http.HandlerFunc(a.handleSearch)))
 	a.mux.Handle("GET /api/storage-usage", a.requireAuth(http.HandlerFunc(a.handleStorageUsage)))
 	a.mux.Handle("GET /api/folders/{id}", a.requireAuth(http.HandlerFunc(a.handleGetFolder)))

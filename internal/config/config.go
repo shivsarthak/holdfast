@@ -16,12 +16,14 @@ const (
 
 	DefaultTrashRetention     = 30 * 24 * time.Hour
 	DefaultTrashPurgeInterval = time.Hour
+	DefaultReconcileInterval  = time.Hour
 
 	EnvPort               = "CLOUD_PORT"
 	EnvDataDir            = "CLOUD_DATA_DIR"
 	EnvPublicBaseURL      = "CLOUD_PUBLIC_BASE_URL"
 	EnvTrashRetention     = "CLOUD_TRASH_RETENTION"
 	EnvTrashPurgeInterval = "CLOUD_TRASH_PURGE_INTERVAL"
+	EnvReconcileInterval  = "CLOUD_RECONCILE_INTERVAL"
 )
 
 type Config struct {
@@ -32,6 +34,7 @@ type Config struct {
 	PublicBaseURLConfigured bool
 	TrashRetention          time.Duration
 	TrashPurgeInterval      time.Duration
+	ReconcileInterval       time.Duration
 }
 
 func Load() (Config, error) {
@@ -82,6 +85,14 @@ func LoadFromEnv(lookup func(string) (string, bool)) (Config, error) {
 		}
 	}
 
+	reconcileInterval := DefaultReconcileInterval
+	if value, ok := lookup(EnvReconcileInterval); ok && value != "" {
+		reconcileInterval, err = parseNonNegativeDuration(EnvReconcileInterval, value)
+		if err != nil {
+			return Config{}, err
+		}
+	}
+
 	dataDir = filepath.Clean(dataDir)
 	return Config{
 		Port:                    port,
@@ -91,6 +102,7 @@ func LoadFromEnv(lookup func(string) (string, bool)) (Config, error) {
 		PublicBaseURLConfigured: publicBaseConfigured,
 		TrashRetention:          trashRetention,
 		TrashPurgeInterval:      trashPurgeInterval,
+		ReconcileInterval:       reconcileInterval,
 	}, nil
 }
 
