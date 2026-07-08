@@ -13,6 +13,8 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -32,6 +34,20 @@ type user struct {
 	ID       string `json:"id"`
 	Username string `json:"username"`
 	Role     string `json:"role"`
+}
+
+type managedUser struct {
+	ID           string `json:"id"`
+	Username     string `json:"username"`
+	Role         string `json:"role"`
+	RootFolderID string `json:"root_folder_id"`
+}
+
+type folder struct {
+	ID       string  `json:"id"`
+	UserID   string  `json:"user_id"`
+	ParentID *string `json:"parent_id"`
+	Name     string  `json:"name"`
 }
 
 type credentialsRequest struct {
@@ -73,6 +89,7 @@ func (a *App) handleBootstrap(w http.ResponseWriter, r *http.Request) {
 		Username: creds.Username,
 		Role:     "admin",
 	}
+	rootFolderID := randomID()
 
 	tx, err := a.db.BeginTx(r.Context(), nil)
 	if err != nil {
@@ -100,12 +117,26 @@ VALUES (?, ?, ?, ?, 'admin', ?, ?)`,
 		respondError(w, http.StatusConflict, "bootstrap is closed")
 		return
 	}
+	if err := createRootFolder(r.Context(), tx, createdUser.ID, rootFolderID, now); err != nil {
+		respondError(w, http.StatusInternalServerError, "create root folder")
+		return
+	}
+	if err := os.MkdirAll(a.userRootPath(createdUser.ID), 0o750); err != nil {
+		respondError(w, http.StatusInternalServerError, "create root directory")
+		return
+	}
 	if err := tx.Commit(); err != nil {
+		_ = os.RemoveAll(a.userRootPath(createdUser.ID))
 		respondError(w, http.StatusInternalServerError, "finish bootstrap")
 		return
 	}
 
-	respondJSON(w, http.StatusCreated, map[string]user{"user": createdUser})
+	respondJSON(w, http.StatusCreated, map[string]managedUser{"user": managedUser{
+		ID:           createdUser.ID,
+		Username:     createdUser.Username,
+		Role:         createdUser.Role,
+		RootFolderID: rootFolderID,
+	}})
 }
 
 func (a *App) handleLogin(w http.ResponseWriter, r *http.Request) {
@@ -181,6 +212,183 @@ func (a *App) handleSession(w http.ResponseWriter, r *http.Request) {
 	respondJSON(w, http.StatusOK, map[string]user{"user": currentUser})
 }
 
+func (a *App) handleListUsers(w http.ResponseWriter, r *http.Request) {
+	rows, err := a.db.QueryContext(r.Context(), `
+SELECT users.id, users.username, users.role, folders.id
+FROM users
+JOIN folders ON folders.user_id = users.id AND folders.parent_id IS NULL
+ORDER BY users.username_normalized`)
+	if err != nil {
+		respondError(w, http.StatusInternalServerError, "list users")
+		return
+	}
+	defer rows.Close()
+
+	users := []managedUser{}
+	for rows.Next() {
+		var listed managedUser
+		if err := rows.Scan(&listed.ID, &listed.Username, &listed.Role, &listed.RootFolderID); err != nil {
+			respondError(w, http.StatusInternalServerError, "read users")
+			return
+		}
+		users = append(users, listed)
+	}
+	if err := rows.Err(); err != nil {
+		respondError(w, http.StatusInternalServerError, "read users")
+		return
+	}
+
+	respondJSON(w, http.StatusOK, map[string][]managedUser{"users": users})
+}
+
+func (a *App) handleCreateUser(w http.ResponseWriter, r *http.Request) {
+	creds, ok := decodeCredentials(w, r)
+	if !ok {
+		return
+	}
+
+	passwordHash, err := hashPassword(creds.Password, defaultArgon2idParams)
+	if err != nil {
+		respondError(w, http.StatusInternalServerError, "hash password")
+		return
+	}
+
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	createdUser := user{
+		ID:       randomID(),
+		Username: creds.Username,
+		Role:     "user",
+	}
+	rootFolderID := randomID()
+
+	tx, err := a.db.BeginTx(r.Context(), nil)
+	if err != nil {
+		respondError(w, http.StatusInternalServerError, "begin create user")
+		return
+	}
+	defer tx.Rollback()
+
+	_, err = tx.ExecContext(r.Context(), `
+INSERT INTO users (id, username, username_normalized, password_hash, role, created_at, updated_at)
+VALUES (?, ?, ?, ?, 'user', ?, ?)`,
+		createdUser.ID, createdUser.Username, normalizeUsername(createdUser.Username), passwordHash, now, now)
+	if err != nil {
+		respondError(w, http.StatusConflict, "username already exists")
+		return
+	}
+	if err := createRootFolder(r.Context(), tx, createdUser.ID, rootFolderID, now); err != nil {
+		respondError(w, http.StatusInternalServerError, "create root folder")
+		return
+	}
+	if err := os.MkdirAll(a.userRootPath(createdUser.ID), 0o750); err != nil {
+		respondError(w, http.StatusInternalServerError, "create root directory")
+		return
+	}
+	if err := tx.Commit(); err != nil {
+		_ = os.RemoveAll(a.userRootPath(createdUser.ID))
+		respondError(w, http.StatusInternalServerError, "finish create user")
+		return
+	}
+
+	respondJSON(w, http.StatusCreated, map[string]managedUser{"user": managedUser{
+		ID:           createdUser.ID,
+		Username:     createdUser.Username,
+		Role:         createdUser.Role,
+		RootFolderID: rootFolderID,
+	}})
+}
+
+func (a *App) handleDeleteUser(w http.ResponseWriter, r *http.Request) {
+	userID := strings.TrimSpace(r.PathValue("id"))
+	if userID == "" {
+		respondError(w, http.StatusNotFound, "user not found")
+		return
+	}
+
+	var role string
+	err := a.db.QueryRowContext(r.Context(), "SELECT role FROM users WHERE id = ?", userID).Scan(&role)
+	if err == sql.ErrNoRows {
+		respondError(w, http.StatusNotFound, "user not found")
+		return
+	}
+	if err != nil {
+		respondError(w, http.StatusInternalServerError, "read user")
+		return
+	}
+	if role == "admin" {
+		respondError(w, http.StatusBadRequest, "admin user cannot be deleted")
+		return
+	}
+
+	tx, err := a.db.BeginTx(r.Context(), nil)
+	if err != nil {
+		respondError(w, http.StatusInternalServerError, "begin delete user")
+		return
+	}
+	defer tx.Rollback()
+
+	result, err := tx.ExecContext(r.Context(), "DELETE FROM users WHERE id = ? AND role = 'user'", userID)
+	if err != nil {
+		respondError(w, http.StatusInternalServerError, "delete user")
+		return
+	}
+	rowsAffected, err := result.RowsAffected()
+	if err != nil {
+		respondError(w, http.StatusInternalServerError, "delete user")
+		return
+	}
+	if rowsAffected != 1 {
+		respondError(w, http.StatusNotFound, "user not found")
+		return
+	}
+	if err := tx.Commit(); err != nil {
+		respondError(w, http.StatusInternalServerError, "finish delete user")
+		return
+	}
+	if err := os.RemoveAll(a.userRootPath(userID)); err != nil {
+		respondError(w, http.StatusInternalServerError, "delete root directory")
+		return
+	}
+
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (a *App) handleGetFolder(w http.ResponseWriter, r *http.Request) {
+	currentUser, ok := userFromContext(r.Context())
+	if !ok {
+		respondError(w, http.StatusUnauthorized, "authentication required")
+		return
+	}
+
+	folderID := strings.TrimSpace(r.PathValue("id"))
+	if folderID == "" {
+		respondError(w, http.StatusNotFound, "folder not found")
+		return
+	}
+
+	var found folder
+	var parentID sql.NullString
+	err := a.db.QueryRowContext(r.Context(), `
+SELECT id, user_id, parent_id, name
+FROM folders
+WHERE id = ? AND user_id = ?`,
+		folderID, currentUser.ID,
+	).Scan(&found.ID, &found.UserID, &parentID, &found.Name)
+	if err == sql.ErrNoRows {
+		respondError(w, http.StatusNotFound, "folder not found")
+		return
+	}
+	if err != nil {
+		respondError(w, http.StatusInternalServerError, "read folder")
+		return
+	}
+	if parentID.Valid {
+		found.ParentID = &parentID.String
+	}
+
+	respondJSON(w, http.StatusOK, map[string]folder{"folder": found})
+}
+
 func (a *App) requireAuth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		currentUser, ok := a.authenticate(r)
@@ -190,6 +398,21 @@ func (a *App) requireAuth(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), userContextKey, currentUser)))
 	})
+}
+
+func (a *App) requireAdmin(next http.Handler) http.Handler {
+	return a.requireAuth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		currentUser, ok := userFromContext(r.Context())
+		if !ok {
+			respondError(w, http.StatusUnauthorized, "authentication required")
+			return
+		}
+		if currentUser.Role != "admin" {
+			respondError(w, http.StatusForbidden, "admin required")
+			return
+		}
+		next.ServeHTTP(w, r)
+	}))
 }
 
 func (a *App) authenticate(r *http.Request) (user, bool) {
@@ -242,6 +465,18 @@ func decodeCredentials(w http.ResponseWriter, r *http.Request) (credentialsReque
 
 func normalizeUsername(username string) string {
 	return strings.ToLower(strings.TrimSpace(username))
+}
+
+func createRootFolder(ctx context.Context, tx *sql.Tx, userID, rootFolderID, timestamp string) error {
+	_, err := tx.ExecContext(ctx, `
+INSERT INTO folders (id, user_id, parent_id, name, created_at, updated_at)
+VALUES (?, ?, NULL, '', ?, ?)`,
+		rootFolderID, userID, timestamp, timestamp)
+	return err
+}
+
+func (a *App) userRootPath(userID string) string {
+	return filepath.Join(a.cfg.DataDir, "files", userID)
 }
 
 func sessionCookie(token string, expires time.Time) *http.Cookie {

@@ -171,12 +171,16 @@ func TestAuthenticatedSessionEndpointRequiresValidSessionAndLogoutInvalidatesIt(
 func TestNoAnonymousRegistrationEndpoint(t *testing.T) {
 	h := testutil.NewHarness(t)
 
-	for _, path := range []string{"/api/register", "/api/users"} {
-		resp := postJSON(t, h, path, `{"username":"user","password":"password"}`, nil)
-		defer resp.Body.Close()
-		if resp.StatusCode != http.StatusNotFound {
-			t.Fatalf("POST %s status = %d, want %d", path, resp.StatusCode, http.StatusNotFound)
-		}
+	resp := postJSON(t, h, "/api/register", `{"username":"user","password":"password"}`, nil)
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("POST /api/register status = %d, want %d", resp.StatusCode, http.StatusNotFound)
+	}
+
+	resp = postJSON(t, h, "/api/users", `{"username":"user","password":"password"}`, nil)
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("POST /api/users without session status = %d, want %d", resp.StatusCode, http.StatusUnauthorized)
 	}
 }
 

@@ -69,6 +69,10 @@ func (a *App) routes() {
 	a.mux.HandleFunc("POST /api/login", a.handleLogin)
 	a.mux.HandleFunc("POST /api/logout", a.handleLogout)
 	a.mux.Handle("GET /api/session", a.requireAuth(http.HandlerFunc(a.handleSession)))
+	a.mux.Handle("GET /api/users", a.requireAdmin(http.HandlerFunc(a.handleListUsers)))
+	a.mux.Handle("POST /api/users", a.requireAdmin(http.HandlerFunc(a.handleCreateUser)))
+	a.mux.Handle("DELETE /api/users/{id}", a.requireAdmin(http.HandlerFunc(a.handleDeleteUser)))
+	a.mux.Handle("GET /api/folders/{id}", a.requireAuth(http.HandlerFunc(a.handleGetFolder)))
 }
 
 func (a *App) handleHealthz(w http.ResponseWriter, r *http.Request) {
