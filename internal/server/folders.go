@@ -155,7 +155,7 @@ func (a *App) readOwnedFolder(ctx context.Context, reader folderReader, userID, 
 	err := reader.QueryRowContext(ctx, `
 SELECT id, user_id, parent_id, name
 FROM folders
-WHERE id = ? AND user_id = ?`,
+WHERE id = ? AND user_id = ? AND deleted_at IS NULL`,
 		folderID, userID,
 	).Scan(&found.ID, &found.UserID, &parentID, &found.Name)
 	if parentID.Valid {
@@ -168,7 +168,7 @@ func (a *App) listChildFolders(ctx context.Context, userID, parentID string) ([]
 	rows, err := a.db.QueryContext(ctx, `
 SELECT id, user_id, parent_id, name
 FROM folders
-WHERE user_id = ? AND parent_id = ?
+WHERE user_id = ? AND parent_id = ? AND deleted_at IS NULL
 ORDER BY lower(name), name`,
 		userID, parentID)
 	if err != nil {
@@ -199,12 +199,12 @@ func (a *App) folderDiskPath(ctx context.Context, tx *sql.Tx, userID, folderID s
 WITH RECURSIVE ancestors(id, parent_id, name, depth) AS (
 	SELECT id, parent_id, name, 0
 	FROM folders
-	WHERE id = ? AND user_id = ?
+	WHERE id = ? AND user_id = ? AND deleted_at IS NULL
 	UNION ALL
 	SELECT folders.id, folders.parent_id, folders.name, ancestors.depth + 1
 	FROM folders
 	JOIN ancestors ON folders.id = ancestors.parent_id
-	WHERE folders.user_id = ?
+	WHERE folders.user_id = ? AND folders.deleted_at IS NULL
 )
 SELECT id, parent_id, name
 FROM ancestors

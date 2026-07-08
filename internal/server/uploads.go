@@ -445,7 +445,7 @@ SELECT COUNT(*)
 FROM (
 	SELECT name FROM files WHERE user_id = ? AND folder_id = ? AND name = ? AND deleted_at IS NULL
 	UNION ALL
-	SELECT name FROM folders WHERE user_id = ? AND parent_id = ? AND name = ?
+	SELECT name FROM folders WHERE user_id = ? AND parent_id = ? AND name = ? AND deleted_at IS NULL
 )`,
 		userID, folderID, name,
 		userID, folderID, name,

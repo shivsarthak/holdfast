@@ -1,11 +1,13 @@
 package server
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 
 	"github.com/shivsarthak/cloud/internal/config"
 )
@@ -14,16 +16,29 @@ type App struct {
 	cfg config.Config
 	db  *sql.DB
 	mux *http.ServeMux
+
+	cancel func()
+	wg     sync.WaitGroup
 }
 
 func New(cfg config.Config, database *sql.DB) *App {
+	ctx, cancel := context.WithCancel(context.Background())
 	app := &App{
-		cfg: cfg,
-		db:  database,
-		mux: http.NewServeMux(),
+		cfg:    cfg,
+		db:     database,
+		mux:    http.NewServeMux(),
+		cancel: cancel,
 	}
 	app.routes()
+	app.startTrashPurger(ctx)
 	return app
+}
+
+func (a *App) Close() {
+	if a.cancel != nil {
+		a.cancel()
+	}
+	a.wg.Wait()
 }
 
 func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -74,13 +89,19 @@ func (a *App) routes() {
 	a.mux.Handle("DELETE /api/users/{id}", a.requireAdmin(http.HandlerFunc(a.handleDeleteUser)))
 	a.mux.Handle("GET /api/folders/{id}", a.requireAuth(http.HandlerFunc(a.handleGetFolder)))
 	a.mux.Handle("PATCH /api/folders/{id}", a.requireAuth(http.HandlerFunc(a.handleRenameFolder)))
+	a.mux.Handle("DELETE /api/folders/{id}", a.requireAuth(http.HandlerFunc(a.handleDeleteFolder)))
 	a.mux.Handle("POST /api/folders/{id}/folders", a.requireAuth(http.HandlerFunc(a.handleCreateFolder)))
 	a.mux.Handle("POST /api/folders/{id}/uploads", a.requireAuth(http.HandlerFunc(a.handleCreateUpload)))
 	a.mux.Handle("POST /api/folders/{id}/move", a.requireAuth(http.HandlerFunc(a.handleMoveItems)))
 	a.mux.Handle("POST /api/folders/{id}/copy", a.requireAuth(http.HandlerFunc(a.handleCopyItems)))
+	a.mux.Handle("GET /api/trash", a.requireAuth(http.HandlerFunc(a.handleListTrash)))
+	a.mux.Handle("DELETE /api/trash", a.requireAuth(http.HandlerFunc(a.handleEmptyTrash)))
+	a.mux.Handle("POST /api/trash/files/{id}/restore", a.requireAuth(http.HandlerFunc(a.handleRestoreFile)))
+	a.mux.Handle("POST /api/trash/folders/{id}/restore", a.requireAuth(http.HandlerFunc(a.handleRestoreFolder)))
 	a.mux.Handle("HEAD /api/uploads/{id}", a.requireAuth(http.HandlerFunc(a.handleHeadUpload)))
 	a.mux.Handle("PATCH /api/uploads/{id}", a.requireAuth(http.HandlerFunc(a.handlePatchUpload)))
 	a.mux.Handle("PATCH /api/files/{id}", a.requireAuth(http.HandlerFunc(a.handleRenameFile)))
+	a.mux.Handle("DELETE /api/files/{id}", a.requireAuth(http.HandlerFunc(a.handleDeleteFile)))
 	a.mux.Handle("GET /api/files/{id}/download", a.requireAuth(http.HandlerFunc(a.handleDownloadFile)))
 }
 

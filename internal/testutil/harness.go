@@ -49,6 +49,7 @@ func NewHarness(t testing.TB, opts ...Option) *Harness {
 
 	t.Cleanup(func() {
 		testServer.Close()
+		app.Close()
 		if err := database.Close(); err != nil {
 			t.Fatalf("close test database: %v", err)
 		}

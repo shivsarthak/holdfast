@@ -37,6 +37,7 @@ func run() error {
 	defer database.Close()
 
 	app := server.New(cfg, database)
+	defer app.Close()
 	httpServer := &http.Server{
 		Addr:              cfg.Addr(),
 		Handler:           app,

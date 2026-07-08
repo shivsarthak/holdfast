@@ -644,7 +644,7 @@ func (a *App) childFoldersInTx(ctx context.Context, tx *sql.Tx, userID, parentID
 	rows, err := tx.QueryContext(ctx, `
 SELECT id, user_id, parent_id, name
 FROM folders
-WHERE user_id = ? AND parent_id = ?
+WHERE user_id = ? AND parent_id = ? AND deleted_at IS NULL
 ORDER BY lower(name), name`,
 		userID, parentID)
 	if err != nil {
@@ -691,7 +691,7 @@ SELECT COUNT(*)
 FROM (
 	SELECT name FROM files WHERE user_id = ? AND folder_id = ? AND name = ? AND deleted_at IS NULL
 	UNION ALL
-	SELECT name FROM folders WHERE user_id = ? AND parent_id = ? AND name = ?
+	SELECT name FROM folders WHERE user_id = ? AND parent_id = ? AND name = ? AND deleted_at IS NULL
 )`,
 		userID, folderID, name,
 		userID, folderID, name,
@@ -716,12 +716,12 @@ func wouldMoveFolderIntoItself(ctx context.Context, tx *sql.Tx, userID, movingFo
 WITH RECURSIVE ancestors(id, parent_id) AS (
 	SELECT id, parent_id
 	FROM folders
-	WHERE id = ? AND user_id = ?
+	WHERE id = ? AND user_id = ? AND deleted_at IS NULL
 	UNION ALL
 	SELECT folders.id, folders.parent_id
 	FROM folders
 	JOIN ancestors ON folders.id = ancestors.parent_id
-	WHERE folders.user_id = ?
+	WHERE folders.user_id = ? AND folders.deleted_at IS NULL
 )
 SELECT 1
 FROM ancestors

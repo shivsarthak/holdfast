@@ -26,13 +26,21 @@ func TestLoadFromEnvDefaults(t *testing.T) {
 	if cfg.PublicBaseURLConfigured {
 		t.Fatal("PublicBaseURLConfigured = true, want false")
 	}
+	if cfg.TrashRetention != DefaultTrashRetention {
+		t.Fatalf("TrashRetention = %s, want %s", cfg.TrashRetention, DefaultTrashRetention)
+	}
+	if cfg.TrashPurgeInterval != DefaultTrashPurgeInterval {
+		t.Fatalf("TrashPurgeInterval = %s, want %s", cfg.TrashPurgeInterval, DefaultTrashPurgeInterval)
+	}
 }
 
 func TestLoadFromEnvOverrides(t *testing.T) {
 	values := map[string]string{
-		EnvPort:          "9090",
-		EnvDataDir:       "/tmp/cloud-data",
-		EnvPublicBaseURL: "https://cloud.example/base/",
+		EnvPort:               "9090",
+		EnvDataDir:            "/tmp/cloud-data",
+		EnvPublicBaseURL:      "https://cloud.example/base/",
+		EnvTrashRetention:     "24h",
+		EnvTrashPurgeInterval: "5m",
 	}
 
 	cfg, err := LoadFromEnv(func(key string) (string, bool) {
@@ -58,6 +66,12 @@ func TestLoadFromEnvOverrides(t *testing.T) {
 	if !cfg.PublicBaseURLConfigured {
 		t.Fatal("PublicBaseURLConfigured = false, want true")
 	}
+	if cfg.TrashRetention.String() != "24h0m0s" {
+		t.Fatalf("TrashRetention = %s, want 24h0m0s", cfg.TrashRetention)
+	}
+	if cfg.TrashPurgeInterval.String() != "5m0s" {
+		t.Fatalf("TrashPurgeInterval = %s, want 5m0s", cfg.TrashPurgeInterval)
+	}
 }
 
 func TestLoadFromEnvRejectsInvalidValues(t *testing.T) {
@@ -76,6 +90,14 @@ func TestLoadFromEnvRejectsInvalidValues(t *testing.T) {
 		{
 			name:   "public base url host",
 			values: map[string]string{EnvPublicBaseURL: "https:///missing-host"},
+		},
+		{
+			name:   "trash retention duration",
+			values: map[string]string{EnvTrashRetention: "not-a-duration"},
+		},
+		{
+			name:   "trash purge interval negative",
+			values: map[string]string{EnvTrashPurgeInterval: "-1s"},
 		},
 	}
 

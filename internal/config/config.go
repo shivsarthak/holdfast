@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"time"
 )
 
 const (
@@ -13,9 +14,14 @@ const (
 	DefaultDataDir = "data"
 	DBFileName     = "cloud.db"
 
-	EnvPort          = "CLOUD_PORT"
-	EnvDataDir       = "CLOUD_DATA_DIR"
-	EnvPublicBaseURL = "CLOUD_PUBLIC_BASE_URL"
+	DefaultTrashRetention     = 30 * 24 * time.Hour
+	DefaultTrashPurgeInterval = time.Hour
+
+	EnvPort               = "CLOUD_PORT"
+	EnvDataDir            = "CLOUD_DATA_DIR"
+	EnvPublicBaseURL      = "CLOUD_PUBLIC_BASE_URL"
+	EnvTrashRetention     = "CLOUD_TRASH_RETENTION"
+	EnvTrashPurgeInterval = "CLOUD_TRASH_PURGE_INTERVAL"
 )
 
 type Config struct {
@@ -24,6 +30,8 @@ type Config struct {
 	DBPath                  string
 	PublicBaseURL           *url.URL
 	PublicBaseURLConfigured bool
+	TrashRetention          time.Duration
+	TrashPurgeInterval      time.Duration
 }
 
 func Load() (Config, error) {
@@ -58,6 +66,22 @@ func LoadFromEnv(lookup func(string) (string, bool)) (Config, error) {
 		return Config{}, err
 	}
 
+	trashRetention := DefaultTrashRetention
+	if value, ok := lookup(EnvTrashRetention); ok && value != "" {
+		trashRetention, err = parseNonNegativeDuration(EnvTrashRetention, value)
+		if err != nil {
+			return Config{}, err
+		}
+	}
+
+	trashPurgeInterval := DefaultTrashPurgeInterval
+	if value, ok := lookup(EnvTrashPurgeInterval); ok && value != "" {
+		trashPurgeInterval, err = parseNonNegativeDuration(EnvTrashPurgeInterval, value)
+		if err != nil {
+			return Config{}, err
+		}
+	}
+
 	dataDir = filepath.Clean(dataDir)
 	return Config{
 		Port:                    port,
@@ -65,6 +89,8 @@ func LoadFromEnv(lookup func(string) (string, bool)) (Config, error) {
 		DBPath:                  filepath.Join(dataDir, DBFileName),
 		PublicBaseURL:           publicBaseURL,
 		PublicBaseURLConfigured: publicBaseConfigured,
+		TrashRetention:          trashRetention,
+		TrashPurgeInterval:      trashPurgeInterval,
 	}, nil
 }
 
@@ -95,6 +121,17 @@ func parsePublicBaseURL(raw string) (*url.URL, error) {
 	parsed.RawQuery = ""
 	parsed.Fragment = ""
 	return parsed, nil
+}
+
+func parseNonNegativeDuration(name, raw string) (time.Duration, error) {
+	duration, err := time.ParseDuration(raw)
+	if err != nil {
+		return 0, fmt.Errorf("%s is invalid: %w", name, err)
+	}
+	if duration < 0 {
+		return 0, fmt.Errorf("%s must not be negative", name)
+	}
+	return duration, nil
 }
 
 func trimTrailingSlash(path string) string {
