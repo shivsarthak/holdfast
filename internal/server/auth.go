@@ -37,10 +37,13 @@ type user struct {
 }
 
 type managedUser struct {
-	ID           string `json:"id"`
-	Username     string `json:"username"`
-	Role         string `json:"role"`
-	RootFolderID string `json:"root_folder_id"`
+	ID           string  `json:"id"`
+	Username     string  `json:"username"`
+	Role         string  `json:"role"`
+	RootFolderID string  `json:"root_folder_id"`
+	CreatedAt    string  `json:"created_at"`
+	LastLoginAt  *string `json:"last_login_at"`
+	UsedBytes    int64   `json:"used_bytes"`
 }
 
 type folder struct {
@@ -153,6 +156,7 @@ VALUES (?, ?, ?, ?, 'admin', ?, ?)`,
 		Username:     createdUser.Username,
 		Role:         createdUser.Role,
 		RootFolderID: rootFolderID,
+		CreatedAt:    now,
 	}})
 }
 
@@ -201,6 +205,13 @@ VALUES (?, ?, ?, ?, ?, ?)`,
 		return
 	}
 
+	// Record the successful login for the admin user list. Best-effort: a failure
+	// here shouldn't deny the user their session.
+	_, _ = a.db.ExecContext(r.Context(),
+		"UPDATE users SET last_login_at = ? WHERE id = ?",
+		now.Format(time.RFC3339Nano), found.ID,
+	)
+
 	http.SetCookie(w, sessionCookie(token, now.Add(sessionDuration)))
 	respondJSON(w, http.StatusOK, map[string]user{"user": found})
 }
@@ -231,7 +242,9 @@ func (a *App) handleSession(w http.ResponseWriter, r *http.Request) {
 
 func (a *App) handleListUsers(w http.ResponseWriter, r *http.Request) {
 	rows, err := a.db.QueryContext(r.Context(), `
-SELECT users.id, users.username, users.role, folders.id
+SELECT users.id, users.username, users.role, folders.id,
+       users.created_at, users.last_login_at,
+       COALESCE((SELECT SUM(size_bytes) FROM files WHERE files.user_id = users.id), 0)
 FROM users
 JOIN folders ON folders.user_id = users.id AND folders.parent_id IS NULL
 ORDER BY users.username_normalized`)
@@ -244,9 +257,16 @@ ORDER BY users.username_normalized`)
 	users := []managedUser{}
 	for rows.Next() {
 		var listed managedUser
-		if err := rows.Scan(&listed.ID, &listed.Username, &listed.Role, &listed.RootFolderID); err != nil {
+		var lastLoginAt sql.NullString
+		if err := rows.Scan(
+			&listed.ID, &listed.Username, &listed.Role, &listed.RootFolderID,
+			&listed.CreatedAt, &lastLoginAt, &listed.UsedBytes,
+		); err != nil {
 			respondError(w, http.StatusInternalServerError, "read users")
 			return
+		}
+		if lastLoginAt.Valid {
+			listed.LastLoginAt = &lastLoginAt.String
 		}
 		users = append(users, listed)
 	}
@@ -312,6 +332,7 @@ VALUES (?, ?, ?, ?, 'user', ?, ?)`,
 		Username:     createdUser.Username,
 		Role:         createdUser.Role,
 		RootFolderID: rootFolderID,
+		CreatedAt:    now,
 	}})
 }
 

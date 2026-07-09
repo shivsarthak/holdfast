@@ -16,6 +16,12 @@ export interface ManagedUser {
 	username: string;
 	role: Role;
 	root_folder_id: string;
+	/** ISO-8601 timestamp of when the account was created. */
+	created_at: string;
+	/** ISO-8601 timestamp of the last successful login, or null if never. */
+	last_login_at: string | null;
+	/** Total bytes stored by the user (trashed items still count). */
+	used_bytes: number;
 }
 
 export interface Folder {

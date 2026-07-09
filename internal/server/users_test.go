@@ -13,10 +13,13 @@ import (
 )
 
 type managedUserResponse struct {
-	ID           string `json:"id"`
-	Username     string `json:"username"`
-	Role         string `json:"role"`
-	RootFolderID string `json:"root_folder_id"`
+	ID           string  `json:"id"`
+	Username     string  `json:"username"`
+	Role         string  `json:"role"`
+	RootFolderID string  `json:"root_folder_id"`
+	CreatedAt    string  `json:"created_at"`
+	LastLoginAt  *string `json:"last_login_at"`
+	UsedBytes    int64   `json:"used_bytes"`
 }
 
 func TestAdminCanCreateListAndDeleteUserWithPrivateRootFolder(t *testing.T) {
@@ -231,4 +234,73 @@ func hasUser(users []managedUserResponse, username string) bool {
 		}
 	}
 	return false
+}
+
+func findUser(t *testing.T, users []managedUserResponse, username string) managedUserResponse {
+	t.Helper()
+	for _, user := range users {
+		if user.Username == username {
+			return user
+		}
+	}
+	t.Fatalf("user %q not found in %#v", username, users)
+	return managedUserResponse{}
+}
+
+func listUsers(t *testing.T, h *testutil.Harness, adminCookie *http.Cookie) []managedUserResponse {
+	t.Helper()
+	resp := getWithCookie(t, h, "/api/users", adminCookie)
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("list users status = %d, want %d; body %s", resp.StatusCode, http.StatusOK, readBody(t, resp))
+	}
+	var payload struct {
+		Users []managedUserResponse `json:"users"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil {
+		t.Fatalf("decode list users: %v", err)
+	}
+	return payload.Users
+}
+
+// The admin user list carries per-user metadata: when the account was created,
+// when it last signed in (null until it does), and how many bytes it stores.
+func TestListUsersReportsCreatedLastLoginAndStorage(t *testing.T) {
+	h := testutil.NewHarness(t)
+	bootstrapAdmin(t, h)
+	adminCookie := loginUser(t, h, "admin", "correct horse battery staple")
+
+	alice := createUser(t, h, adminCookie, "alice", "alice password")
+
+	// Freshly created: a created timestamp, no login yet, and no stored bytes.
+	before := findUser(t, listUsers(t, h, adminCookie), "alice")
+	if before.CreatedAt == "" {
+		t.Fatalf("alice created_at is empty, want a timestamp")
+	}
+	if before.LastLoginAt != nil {
+		t.Fatalf("alice last_login_at = %v, want null before first login", *before.LastLoginAt)
+	}
+	if before.UsedBytes != 0 {
+		t.Fatalf("alice used_bytes = %d, want 0", before.UsedBytes)
+	}
+
+	// After alice signs in, last_login_at is populated.
+	loginUser(t, h, "alice", "alice password")
+	afterLogin := findUser(t, listUsers(t, h, adminCookie), "alice")
+	if afterLogin.LastLoginAt == nil || *afterLogin.LastLoginAt == "" {
+		t.Fatalf("alice last_login_at = %v, want a timestamp after login", afterLogin.LastLoginAt)
+	}
+
+	// used_bytes reflects the sum of the user's stored files.
+	if _, err := h.DB.Exec(`
+INSERT INTO files (id, user_id, folder_id, name, size_bytes)
+VALUES ('f1', ?, ?, 'a.bin', 1200), ('f2', ?, ?, 'b.bin', 300)`,
+		alice.ID, alice.RootFolderID, alice.ID, alice.RootFolderID,
+	); err != nil {
+		t.Fatalf("insert files for alice: %v", err)
+	}
+	withStorage := findUser(t, listUsers(t, h, adminCookie), "alice")
+	if withStorage.UsedBytes != 1500 {
+		t.Fatalf("alice used_bytes = %d, want 1500", withStorage.UsedBytes)
+	}
 }
