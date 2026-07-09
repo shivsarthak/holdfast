@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import PageHeader from '$lib/components/app/page-header.svelte';
+	import AppHeader from '$lib/components/app/app-header.svelte';
 	import * as Table from '$lib/components/ui/table';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import * as AlertDialog from '$lib/components/ui/alert-dialog';
@@ -80,7 +80,7 @@
 
 <svelte:head><title>Users · Cloud</title></svelte:head>
 
-<PageHeader title="Users">
+<AppHeader crumbs={[{ label: 'Manage' }, { label: 'Users' }]}>
 	{#snippet actions()}
 		<Dialog.Root bind:open={dialogOpen}>
 			<Dialog.Trigger>
@@ -143,7 +143,7 @@
 			</Dialog.Content>
 		</Dialog.Root>
 	{/snippet}
-</PageHeader>
+</AppHeader>
 
 <div class="flex flex-1 flex-col gap-6 p-4 md:p-6">
 	{#if loadError}

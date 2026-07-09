@@ -11,17 +11,47 @@
 	import { toast } from 'svelte-sonner';
 	import CloudIcon from '@lucide/svelte/icons/cloud';
 	import ShieldCheckIcon from '@lucide/svelte/icons/shield-check';
+	import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
+	import KeyRoundIcon from '@lucide/svelte/icons/key-round';
+	import EyeIcon from '@lucide/svelte/icons/eye';
+	import EyeOffIcon from '@lucide/svelte/icons/eye-off';
+
+	const MIN_PASSWORD_LENGTH = 8;
 
 	let username = $state('');
 	let password = $state('');
+	let confirmPassword = $state('');
+	let showPassword = $state(false);
 	let submitting = $state(false);
-	let error = $state<string | null>(null);
+	let attempted = $state(false);
+	let serverError = $state<string | null>(null);
 	let closed = $state(false);
+
+	// Field-level validation stays quiet until the first submit, then updates
+	// live as the user corrects each field.
+	const usernameError = $derived(
+		attempted && username.trim().length === 0 ? 'Enter a username for the Admin account.' : null
+	);
+	const passwordError = $derived.by(() => {
+		if (!attempted) return null;
+		if (password.length === 0) return 'Choose a password.';
+		if (password.length < MIN_PASSWORD_LENGTH)
+			return `Use at least ${MIN_PASSWORD_LENGTH} characters.`;
+		return null;
+	});
+	const confirmError = $derived(
+		attempted && confirmPassword !== password ? "Passwords don't match." : null
+	);
 
 	async function submit(event: SubmitEvent) {
 		event.preventDefault();
+		attempted = true;
+		serverError = null;
+
+		// Don't hit the network until the account details are internally valid.
+		if (usernameError || passwordError || confirmError) return;
+
 		submitting = true;
-		error = null;
 		try {
 			await api.bootstrap({ username: username.trim(), password });
 			// Bootstrap creates the admin but does not start a session — sign in.
@@ -31,9 +61,10 @@
 		} catch (err) {
 			if (err instanceof ApiError && err.status === 409) {
 				closed = true;
-				error = null;
+				serverError = null;
 			} else {
-				error = err instanceof ApiError ? err.message : 'Something went wrong. Please try again.';
+				serverError =
+					err instanceof ApiError ? err.message : 'Something went wrong. Please try again.';
 			}
 		} finally {
 			submitting = false;
@@ -65,41 +96,96 @@
 			<Card.Root>
 				<Card.Header class="text-center">
 					<Card.Title class="text-xl">Set up Cloud</Card.Title>
-					<Card.Description>Create the first Admin account for this install.</Card.Description>
+					<Card.Description>
+						Create the first Admin account for this install. It owns this server — you can add more
+						users once you're signed in. This is a one-time step; there's no open registration.
+					</Card.Description>
 				</Card.Header>
 				<Card.Content>
-					<form onsubmit={submit}>
+					<form onsubmit={submit} novalidate>
 						<Field.FieldGroup>
-							<Field.Field data-invalid={error ? true : undefined}>
+							{#if serverError}
+								<Alert.Root variant="destructive">
+									<CircleAlertIcon />
+									<Alert.Title>Couldn't create the account</Alert.Title>
+									<Alert.Description>{serverError}</Alert.Description>
+								</Alert.Root>
+							{/if}
+
+							<Field.Field data-invalid={usernameError ? true : undefined}>
 								<Field.FieldLabel for="username">Admin username</Field.FieldLabel>
 								<Input
 									id="username"
 									name="username"
 									bind:value={username}
 									autocomplete="username"
+									autocapitalize="none"
+									autocorrect="off"
+									spellcheck="false"
 									required
-									aria-invalid={error ? true : undefined}
+									aria-invalid={usernameError ? true : undefined}
 								/>
+								{#if usernameError}
+									<Field.FieldError>{usernameError}</Field.FieldError>
+								{:else}
+									<Field.FieldDescription>
+										You'll sign in with this. Choose something you'll remember.
+									</Field.FieldDescription>
+								{/if}
 							</Field.Field>
-							<Field.Field data-invalid={error ? true : undefined}>
-								<Field.FieldLabel for="password">Password</Field.FieldLabel>
+
+							<Field.Field data-invalid={passwordError ? true : undefined}>
+								<div class="flex items-center justify-between">
+									<Field.FieldLabel for="password">Password</Field.FieldLabel>
+									<button
+										type="button"
+										class="text-muted-foreground hover:text-foreground flex items-center gap-1 text-sm transition-colors"
+										onclick={() => (showPassword = !showPassword)}
+										aria-pressed={showPassword}
+									>
+										{#if showPassword}
+											<EyeOffIcon class="size-3.5" />
+											Hide
+										{:else}
+											<EyeIcon class="size-3.5" />
+											Show
+										{/if}
+									</button>
+								</div>
 								<Input
 									id="password"
 									name="password"
-									type="password"
+									type={showPassword ? 'text' : 'password'}
 									bind:value={password}
 									autocomplete="new-password"
 									required
-									aria-invalid={error ? true : undefined}
+									aria-invalid={passwordError ? true : undefined}
 								/>
-								<Field.FieldDescription>
-									{#if error}
-										{error}
-									{:else}
-										Use at least 8 characters. You can add more users after signing in.
-									{/if}
-								</Field.FieldDescription>
+								{#if passwordError}
+									<Field.FieldError>{passwordError}</Field.FieldError>
+								{:else}
+									<Field.FieldDescription>
+										At least {MIN_PASSWORD_LENGTH} characters. Longer is stronger.
+									</Field.FieldDescription>
+								{/if}
 							</Field.Field>
+
+							<Field.Field data-invalid={confirmError ? true : undefined}>
+								<Field.FieldLabel for="confirm-password">Confirm password</Field.FieldLabel>
+								<Input
+									id="confirm-password"
+									name="confirm-password"
+									type={showPassword ? 'text' : 'password'}
+									bind:value={confirmPassword}
+									autocomplete="new-password"
+									required
+									aria-invalid={confirmError ? true : undefined}
+								/>
+								{#if confirmError}
+									<Field.FieldError>{confirmError}</Field.FieldError>
+								{/if}
+							</Field.Field>
+
 							<Field.Field>
 								<Button type="submit" disabled={submitting}>
 									{#if submitting}
@@ -115,6 +201,14 @@
 					</form>
 				</Card.Content>
 			</Card.Root>
+
+			<p class="text-muted-foreground flex items-start gap-2 px-1 text-xs text-balance">
+				<KeyRoundIcon class="mt-0.5 size-3.5 shrink-0" />
+				<span>
+					Your credentials live only on your server. There's no email-based reset — keep this
+					password somewhere safe.
+				</span>
+			</p>
 		{/if}
 	</div>
 </div>

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import PageHeader from '$lib/components/app/page-header.svelte';
+	import AppHeader from '$lib/components/app/app-header.svelte';
 	import * as Table from '$lib/components/ui/table';
 	import * as Empty from '$lib/components/ui/empty';
 	import * as AlertDialog from '$lib/components/ui/alert-dialog';
@@ -65,7 +65,7 @@
 
 <svelte:head><title>Trash · Cloud</title></svelte:head>
 
-<PageHeader title="Trash">
+<AppHeader crumbs={[{ label: 'Files', href: '/' }, { label: 'Trash' }]}>
 	{#snippet actions()}
 		<AlertDialog.Root bind:open={emptyOpen}>
 			<AlertDialog.Trigger>
@@ -93,7 +93,7 @@
 			</AlertDialog.Content>
 		</AlertDialog.Root>
 	{/snippet}
-</PageHeader>
+</AppHeader>
 
 <div class="flex flex-1 flex-col gap-6 p-4 md:p-6">
 	{#if loadError}

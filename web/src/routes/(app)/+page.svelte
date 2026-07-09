@@ -1,8 +1,9 @@
 <script lang="ts">
-	import PageHeader from '$lib/components/app/page-header.svelte';
+	import AppHeader from '$lib/components/app/app-header.svelte';
 	import * as Card from '$lib/components/ui/card';
 	import * as Empty from '$lib/components/ui/empty';
 	import { Button } from '$lib/components/ui/button';
+	import { Badge } from '$lib/components/ui/badge';
 	import { Skeleton } from '$lib/components/ui/skeleton';
 	import { api } from '$lib/api';
 	import { formatBytes } from '$lib/format';
@@ -10,9 +11,11 @@
 	import UploadIcon from '@lucide/svelte/icons/upload';
 	import FolderPlusIcon from '@lucide/svelte/icons/folder-plus';
 	import HardDriveIcon from '@lucide/svelte/icons/hard-drive';
+	import ShieldCheckIcon from '@lucide/svelte/icons/shield-check';
 
-	// The foundation slice wires the shell + API client. Real file browsing lands
-	// in a downstream slice; here we prove the API path via live storage usage.
+	// File browsing lands in a downstream slice (the session bootstrap doesn't yet
+	// expose a root folder id). Until then the home is an honest overview: live
+	// storage, the signed-in account, and the empty state that teaches the surface.
 	const usage = $state<{ used: number | null; loading: boolean; error: boolean }>({
 		used: null,
 		loading: true,
@@ -47,7 +50,7 @@
 
 <svelte:head><title>Files · Cloud</title></svelte:head>
 
-<PageHeader title="Files">
+<AppHeader crumbs={[{ label: 'Files' }]}>
 	{#snippet actions()}
 		<Button variant="outline" size="sm" disabled>
 			<FolderPlusIcon data-icon="inline-start" />
@@ -58,19 +61,28 @@
 			Upload
 		</Button>
 	{/snippet}
-</PageHeader>
+</AppHeader>
 
 <div class="flex flex-1 flex-col gap-6 p-4 md:p-6">
-	<div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+	<div>
+		<h2 class="font-heading text-xl font-semibold tracking-tight">
+			Welcome back, {session.current?.username}
+		</h2>
+		<p class="text-muted-foreground mt-1 text-sm">
+			Your files, on your own hardware. Here's where things stand.
+		</p>
+	</div>
+
+	<div class="grid gap-4 sm:grid-cols-2">
 		<Card.Root>
 			<Card.Header>
 				<Card.Description class="flex items-center gap-2">
 					<HardDriveIcon class="size-4" />
 					Storage used
 				</Card.Description>
-				<Card.Title class="text-2xl">
+				<Card.Title class="text-3xl tabular-nums">
 					{#if usage.loading}
-						<Skeleton class="h-8 w-24" />
+						<Skeleton class="h-9 w-28" />
 					{:else if usage.error}
 						<span class="text-muted-foreground">—</span>
 					{:else}
@@ -90,11 +102,30 @@
 						</button>
 					</p>
 				{:else}
-					<p class="text-muted-foreground text-sm">
-						Signed in as <span class="text-foreground font-medium">{session.current?.username}</span
-						>
-					</p>
+					<p class="text-muted-foreground text-sm">Across every file you've stored.</p>
 				{/if}
+			</Card.Footer>
+		</Card.Root>
+
+		<Card.Root>
+			<Card.Header>
+				<Card.Description class="flex items-center gap-2">
+					<ShieldCheckIcon class="size-4" />
+					Signed in as
+				</Card.Description>
+				<Card.Title class="flex items-center gap-2 text-3xl">
+					<span class="truncate">{session.current?.username}</span>
+					{#if session.isAdmin}
+						<Badge variant="secondary" class="translate-y-0.5">Admin</Badge>
+					{/if}
+				</Card.Title>
+			</Card.Header>
+			<Card.Footer>
+				<p class="text-muted-foreground text-sm">
+					{session.isAdmin
+						? 'You manage accounts and everything stored on this instance.'
+						: 'You have access to your own files on this instance.'}
+				</p>
 			</Card.Footer>
 		</Card.Root>
 	</div>
