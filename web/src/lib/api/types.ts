@@ -63,3 +63,8 @@ export interface Credentials {
 	username: string;
 	password: string;
 }
+
+/** Whether first-run bootstrap is still open, from GET /api/bootstrap. */
+export interface BootstrapStatus {
+	required: boolean;
+}

@@ -1,5 +1,14 @@
 import { request } from './client';
-import type { Credentials, ManagedUser, User } from './types';
+import type { BootstrapStatus, Credentials, ManagedUser, User } from './types';
+
+/**
+ * Report whether first-run bootstrap is still open (no Admin exists yet). Public
+ * and unauthenticated, so the UI can choose the bootstrap vs. login screen
+ * before anyone is signed in.
+ */
+export function bootstrapStatus(): Promise<BootstrapStatus> {
+	return request('/api/bootstrap');
+}
 
 /**
  * First-run bootstrap: create the initial Admin account. Succeeds only on an

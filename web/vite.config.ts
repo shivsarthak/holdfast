@@ -8,6 +8,10 @@ import { defineConfig } from 'vite';
 // the API share an origin — session cookies flow without CORS. In production the
 // Go binary serves the built assets, so both already share an origin.
 const backendOrigin = process.env.CLOUD_BACKEND_ORIGIN ?? 'http://localhost:8080';
+const apiProxy = {
+	'/api': { target: backendOrigin, changeOrigin: true },
+	'/healthz': { target: backendOrigin, changeOrigin: true }
+};
 
 export default defineConfig({
 	plugins: [
@@ -21,10 +25,10 @@ export default defineConfig({
 			adapter: adapter({ fallback: 'index.html' })
 		})
 	],
-	server: {
-		proxy: {
-			'/api': { target: backendOrigin, changeOrigin: true },
-			'/healthz': { target: backendOrigin, changeOrigin: true }
-		}
-	}
+	server: { proxy: apiProxy },
+	// `vite preview` serves the production build and proxies the API the same way,
+	// so the integration E2E can point CLOUD_BACKEND_ORIGIN at a real Go backend.
+	// The default (backend-less) E2E suite points it at a dead port, so every /api
+	// call fails deterministically and the SPA behaves as a signed-out visitor.
+	preview: { proxy: apiProxy }
 });

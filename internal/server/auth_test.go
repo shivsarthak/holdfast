@@ -168,6 +168,42 @@ func TestAuthenticatedSessionEndpointRequiresValidSessionAndLogoutInvalidatesIt(
 	}
 }
 
+func TestBootstrapStatusReflectsWhetherAdminExists(t *testing.T) {
+	h := testutil.NewHarness(t)
+
+	resp, err := h.Client().Get(h.URL("/api/bootstrap"))
+	if err != nil {
+		t.Fatalf("GET /api/bootstrap on empty install: %v", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("bootstrap status code = %d, want %d", resp.StatusCode, http.StatusOK)
+	}
+	var status struct {
+		Required bool `json:"required"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&status); err != nil {
+		t.Fatalf("decode bootstrap status: %v", err)
+	}
+	if !status.Required {
+		t.Fatalf("bootstrap required on empty install = false, want true")
+	}
+
+	bootstrapAdmin(t, h)
+
+	resp, err = h.Client().Get(h.URL("/api/bootstrap"))
+	if err != nil {
+		t.Fatalf("GET /api/bootstrap after bootstrap: %v", err)
+	}
+	defer resp.Body.Close()
+	if err := json.NewDecoder(resp.Body).Decode(&status); err != nil {
+		t.Fatalf("decode bootstrap status after bootstrap: %v", err)
+	}
+	if status.Required {
+		t.Fatalf("bootstrap required after admin exists = true, want false")
+	}
+}
+
 func TestNoAnonymousRegistrationEndpoint(t *testing.T) {
 	h := testutil.NewHarness(t)
 

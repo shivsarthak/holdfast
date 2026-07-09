@@ -49,7 +49,7 @@
 	<Card.Root>
 		<Card.Header class="text-center">
 			<Card.Title class="text-xl">Welcome back</Card.Title>
-			<Card.Description>Sign in to your Cloud storage.</Card.Description>
+			<Card.Description>Sign in to reach your files.</Card.Description>
 		</Card.Header>
 		<Card.Content>
 			<form onsubmit={submit}>
@@ -89,9 +89,6 @@
 							{/if}
 							Sign in
 						</Button>
-						<Field.FieldDescription class="text-center">
-							First time here? <a href="/setup">Set up your admin account</a>
-						</Field.FieldDescription>
 					</Field.Field>
 				</Field.FieldGroup>
 			</form>

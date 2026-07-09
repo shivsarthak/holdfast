@@ -71,6 +71,23 @@ var defaultArgon2idParams = argon2idParams{
 	KeyLength:   32,
 }
 
+// handleBootstrapStatus reports whether first-run bootstrap is still open (no
+// Admin exists yet). It is unauthenticated so the UI can decide, before anyone
+// is signed in, whether to show the bootstrap screen or the login screen.
+func (a *App) handleBootstrapStatus(w http.ResponseWriter, r *http.Request) {
+	var adminExists int
+	err := a.db.QueryRowContext(r.Context(), "SELECT 1 FROM users WHERE role = 'admin' LIMIT 1").Scan(&adminExists)
+	if err == sql.ErrNoRows {
+		respondJSON(w, http.StatusOK, map[string]bool{"required": true})
+		return
+	}
+	if err != nil {
+		respondError(w, http.StatusInternalServerError, "check bootstrap")
+		return
+	}
+	respondJSON(w, http.StatusOK, map[string]bool{"required": false})
+}
+
 func (a *App) handleBootstrap(w http.ResponseWriter, r *http.Request) {
 	creds, ok := decodeCredentials(w, r)
 	if !ok {

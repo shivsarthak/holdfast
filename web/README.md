@@ -19,7 +19,8 @@ pnpm dev                       # http://localhost:5173
 CLOUD_BACKEND_ORIGIN=http://localhost:9000 pnpm dev
 ```
 
-First run: visit `/setup` to create the initial Admin, then `/login`.
+First run: with no Admin yet, any route sends you to `/setup` to create the
+initial Admin; once one exists, `/setup` steps aside and the app uses `/login`.
 
 ## Build
 
@@ -31,10 +32,14 @@ pnpm preview     # serve the production build
 ## Quality gates
 
 ```sh
-pnpm check       # svelte-check (types)
-pnpm lint        # prettier + eslint
-pnpm test:e2e    # Playwright (headless)
+pnpm check                 # svelte-check (types)
+pnpm lint                  # prettier + eslint
+pnpm test:e2e              # Playwright, backend-less shell/routing specs
+pnpm test:e2e:integration  # Playwright, full auth flow against a real Go backend (needs `go` on PATH)
 ```
+
+The integration suite (`e2e/*.integration.ts`) builds and runs the Go backend
+with a throwaway data dir, so bootstrap → login → logout is exercised end to end.
 
 ## Layout
 

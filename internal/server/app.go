@@ -94,6 +94,7 @@ func (a *App) ShouldUseSecureCookies(r *http.Request) bool {
 
 func (a *App) routes() {
 	a.mux.HandleFunc("GET /healthz", a.handleHealthz)
+	a.mux.HandleFunc("GET /api/bootstrap", a.handleBootstrapStatus)
 	a.mux.HandleFunc("POST /api/bootstrap", a.handleBootstrap)
 	a.mux.HandleFunc("POST /api/login", a.handleLogin)
 	a.mux.HandleFunc("POST /api/logout", a.handleLogout)

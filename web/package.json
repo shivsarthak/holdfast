@@ -16,6 +16,7 @@
 		"lint": "prettier --check . && eslint .",
 		"format": "prettier --write .",
 		"test:e2e": "playwright install && playwright test",
+		"test:e2e:integration": "playwright install && playwright test --config playwright.integration.config.ts",
 		"test": "npm run test:e2e"
 	},
 	"devDependencies": {

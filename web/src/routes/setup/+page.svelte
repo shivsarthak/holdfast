@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import * as Card from '$lib/components/ui/card';
 	import * as Field from '$lib/components/ui/field';
@@ -26,6 +27,19 @@
 	let attempted = $state(false);
 	let serverError = $state<string | null>(null);
 	let closed = $state(false);
+
+	// Bootstrap is a one-time step: once an Admin exists it must disappear. Probe
+	// on load and send the visitor to sign in instead. A failed probe (e.g. no
+	// backend in a static preview) leaves the form in place. The 409 handling in
+	// submit() remains the backstop for the race where an Admin is created between
+	// this probe and submission.
+	onMount(async () => {
+		try {
+			if (!(await api.bootstrapStatus()).required) await goto('/login');
+		} catch {
+			// Stay on the setup screen.
+		}
+	});
 
 	// Field-level validation stays quiet until the first submit, then updates
 	// live as the user corrects each field.
