@@ -60,6 +60,10 @@ Build a binary:
 CGO_ENABLED=0 go build ./...
 ```
 
+Use `./...` for repository-wide Go commands from this directory. Do not use `./..`;
+that pattern points at the parent directory (`/Users/shiv/Dev` in this checkout), which
+is not a Go package and fails with `no Go files`.
+
 ## Configuration
 
 Configuration is via environment variables:
