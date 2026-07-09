@@ -3,6 +3,7 @@
 	import PageHeader from '$lib/components/app/page-header.svelte';
 	import * as Table from '$lib/components/ui/table';
 	import * as Dialog from '$lib/components/ui/dialog';
+	import * as AlertDialog from '$lib/components/ui/alert-dialog';
 	import * as Field from '$lib/components/ui/field';
 	import * as Empty from '$lib/components/ui/empty';
 	import { Button } from '$lib/components/ui/button';
@@ -14,6 +15,7 @@
 	import { session } from '$lib/stores/session.svelte';
 	import { toast } from 'svelte-sonner';
 	import UserPlusIcon from '@lucide/svelte/icons/user-plus';
+	import UsersIcon from '@lucide/svelte/icons/users';
 	import Trash2Icon from '@lucide/svelte/icons/trash-2';
 
 	// Non-admins never reach the nav item, but guard the route directly too.
@@ -29,6 +31,8 @@
 	let password = $state('');
 	let submitting = $state(false);
 	let formError = $state<string | null>(null);
+
+	let pendingRemoval = $state<ManagedUser | null>(null);
 
 	async function load() {
 		try {
@@ -100,6 +104,7 @@
 							<Field.FieldLabel for="new-username">Username</Field.FieldLabel>
 							<Input
 								id="new-username"
+								name="username"
 								bind:value={username}
 								autocomplete="off"
 								required
@@ -110,15 +115,20 @@
 							<Field.FieldLabel for="new-password">Password</Field.FieldLabel>
 							<Input
 								id="new-password"
+								name="password"
 								type="password"
 								bind:value={password}
 								autocomplete="new-password"
 								required
 								aria-invalid={formError ? true : undefined}
 							/>
-							{#if formError}
-								<Field.FieldDescription>{formError}</Field.FieldDescription>
-							{/if}
+							<Field.FieldDescription>
+								{#if formError}
+									{formError}
+								{:else}
+									Use at least 8 characters. The user can't change it themselves yet.
+								{/if}
+							</Field.FieldDescription>
 						</Field.Field>
 					</Field.FieldGroup>
 					<Dialog.Footer>
@@ -135,10 +145,11 @@
 	{/snippet}
 </PageHeader>
 
-<div class="flex flex-1 flex-col gap-4 p-4 md:p-6">
+<div class="flex flex-1 flex-col gap-6 p-4 md:p-6">
 	{#if loadError}
 		<Empty.Root>
 			<Empty.Header>
+				<Empty.Media variant="icon"><UsersIcon /></Empty.Media>
 				<Empty.Title>Couldn't load users</Empty.Title>
 				<Empty.Description>{loadError}</Empty.Description>
 			</Empty.Header>
@@ -146,8 +157,23 @@
 				<Button variant="outline" onclick={load}>Retry</Button>
 			</Empty.Content>
 		</Empty.Root>
+	{:else if users !== null && users.length === 0}
+		<Empty.Root>
+			<Empty.Header>
+				<Empty.Media variant="icon"><UsersIcon /></Empty.Media>
+				<Empty.Title>No users yet</Empty.Title>
+				<Empty.Description>Add an account to give someone access to this install.</Empty.Description
+				>
+			</Empty.Header>
+			<Empty.Content>
+				<Button onclick={() => (dialogOpen = true)}>
+					<UserPlusIcon data-icon="inline-start" />
+					Add user
+				</Button>
+			</Empty.Content>
+		</Empty.Root>
 	{:else}
-		<div class="rounded-lg border">
+		<div class="border">
 			<Table.Root>
 				<Table.Header>
 					<Table.Row>
@@ -168,7 +194,9 @@
 					{:else}
 						{#each users as user (user.id)}
 							<Table.Row>
-								<Table.Cell class="font-medium">{user.username}</Table.Cell>
+								<Table.Cell>
+									<span class="block max-w-[40ch] truncate font-medium">{user.username}</span>
+								</Table.Cell>
 								<Table.Cell>
 									<Badge variant={user.role === 'admin' ? 'default' : 'secondary'}>
 										{user.role}
@@ -176,14 +204,40 @@
 								</Table.Cell>
 								<Table.Cell class="text-right">
 									{#if user.role !== 'admin'}
-										<Button
-											variant="ghost"
-											size="icon"
-											aria-label={`Remove ${user.username}`}
-											onclick={() => removeUser(user)}
+										<AlertDialog.Root
+											open={pendingRemoval?.id === user.id}
+											onOpenChange={(open) => (pendingRemoval = open ? user : null)}
 										>
-											<Trash2Icon />
-										</Button>
+											<AlertDialog.Trigger>
+												{#snippet child({ props })}
+													<Button
+														variant="ghost"
+														size="icon"
+														aria-label={`Remove ${user.username}`}
+														{...props}
+													>
+														<Trash2Icon />
+													</Button>
+												{/snippet}
+											</AlertDialog.Trigger>
+											<AlertDialog.Content>
+												<AlertDialog.Header>
+													<AlertDialog.Title>Remove {user.username}?</AlertDialog.Title>
+													<AlertDialog.Description>
+														This deletes the account and revokes access. This can't be undone.
+													</AlertDialog.Description>
+												</AlertDialog.Header>
+												<AlertDialog.Footer>
+													<AlertDialog.Cancel>Cancel</AlertDialog.Cancel>
+													<AlertDialog.Action
+														variant="destructive"
+														onclick={() => removeUser(user)}
+													>
+														Remove user
+													</AlertDialog.Action>
+												</AlertDialog.Footer>
+											</AlertDialog.Content>
+										</AlertDialog.Root>
 									{/if}
 								</Table.Cell>
 							</Table.Row>

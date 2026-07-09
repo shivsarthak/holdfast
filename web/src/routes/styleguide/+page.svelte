@@ -151,7 +151,7 @@
 
 	<section class="flex flex-col gap-4">
 		<h2 class="font-heading text-lg font-semibold">Table</h2>
-		<div class="rounded-lg border">
+		<div class="border">
 			<Table.Root>
 				<Table.Header>
 					<Table.Row>

@@ -1,6 +1,8 @@
 <script lang="ts">
 	import PageHeader from '$lib/components/app/page-header.svelte';
+	import * as Table from '$lib/components/ui/table';
 	import * as Empty from '$lib/components/ui/empty';
+	import * as AlertDialog from '$lib/components/ui/alert-dialog';
 	import { Button } from '$lib/components/ui/button';
 	import { Skeleton } from '$lib/components/ui/skeleton';
 	import { api, type FolderContents } from '$lib/api';
@@ -11,15 +13,18 @@
 	import RotateCcwIcon from '@lucide/svelte/icons/rotate-ccw';
 
 	let contents = $state<FolderContents | null>(null);
-	const isEmpty = $derived(
-		contents !== null && contents.files.length === 0 && contents.folders.length === 0
-	);
+	let loadError = $state<string | null>(null);
+	let emptyOpen = $state(false);
+
+	const itemCount = $derived(contents ? contents.files.length + contents.folders.length : 0);
+	const isEmpty = $derived(contents !== null && itemCount === 0);
 
 	async function load() {
 		try {
 			contents = await api.listTrash();
+			loadError = null;
 		} catch (error) {
-			toast.error(error instanceof Error ? error.message : 'Could not load trash.');
+			loadError = error instanceof Error ? error.message : 'Could not load trash.';
 		}
 	}
 
@@ -28,21 +33,33 @@
 	});
 
 	async function restoreFile(id: string) {
-		await api.restoreFile(id);
-		toast.success('File restored.');
-		await load();
+		try {
+			await api.restoreFile(id);
+			toast.success('File restored.');
+			await load();
+		} catch (error) {
+			toast.error(error instanceof Error ? error.message : 'Could not restore file.');
+		}
 	}
 
 	async function restoreFolder(id: string) {
-		await api.restoreFolder(id);
-		toast.success('Folder restored.');
-		await load();
+		try {
+			await api.restoreFolder(id);
+			toast.success('Folder restored.');
+			await load();
+		} catch (error) {
+			toast.error(error instanceof Error ? error.message : 'Could not restore folder.');
+		}
 	}
 
 	async function emptyTrash() {
-		await api.emptyTrash();
-		toast.success('Trash emptied.');
-		await load();
+		try {
+			await api.emptyTrash();
+			toast.success('Trash emptied.');
+			await load();
+		} catch (error) {
+			toast.error(error instanceof Error ? error.message : 'Could not empty trash.');
+		}
 	}
 </script>
 
@@ -50,20 +67,46 @@
 
 <PageHeader title="Trash">
 	{#snippet actions()}
-		<Button variant="outline" size="sm" disabled={isEmpty} onclick={emptyTrash}>
-			<Trash2Icon data-icon="inline-start" />
-			Empty trash
-		</Button>
+		<AlertDialog.Root bind:open={emptyOpen}>
+			<AlertDialog.Trigger>
+				{#snippet child({ props })}
+					<Button variant="outline" size="sm" disabled={isEmpty || !!loadError} {...props}>
+						<Trash2Icon data-icon="inline-start" />
+						Empty trash
+					</Button>
+				{/snippet}
+			</AlertDialog.Trigger>
+			<AlertDialog.Content>
+				<AlertDialog.Header>
+					<AlertDialog.Title>Empty trash?</AlertDialog.Title>
+					<AlertDialog.Description>
+						This permanently deletes {itemCount}
+						{itemCount === 1 ? 'item' : 'items'} in the trash. This can't be undone.
+					</AlertDialog.Description>
+				</AlertDialog.Header>
+				<AlertDialog.Footer>
+					<AlertDialog.Cancel>Cancel</AlertDialog.Cancel>
+					<AlertDialog.Action variant="destructive" onclick={emptyTrash}>
+						Empty trash
+					</AlertDialog.Action>
+				</AlertDialog.Footer>
+			</AlertDialog.Content>
+		</AlertDialog.Root>
 	{/snippet}
 </PageHeader>
 
-<div class="flex flex-1 flex-col gap-2 p-4 md:p-6">
-	{#if contents === null}
-		<div class="flex flex-col gap-2">
-			{#each Array(3), i (i)}
-				<Skeleton class="h-12 w-full" />
-			{/each}
-		</div>
+<div class="flex flex-1 flex-col gap-6 p-4 md:p-6">
+	{#if loadError}
+		<Empty.Root>
+			<Empty.Header>
+				<Empty.Media variant="icon"><Trash2Icon /></Empty.Media>
+				<Empty.Title>Couldn't load trash</Empty.Title>
+				<Empty.Description>{loadError}</Empty.Description>
+			</Empty.Header>
+			<Empty.Content>
+				<Button variant="outline" onclick={load}>Retry</Button>
+			</Empty.Content>
+		</Empty.Root>
 	{:else if isEmpty}
 		<Empty.Root>
 			<Empty.Header>
@@ -73,27 +116,58 @@
 			</Empty.Header>
 		</Empty.Root>
 	{:else}
-		<ul class="divide-y rounded-lg border">
-			{#each contents.folders as folder (folder.id)}
-				<li class="flex items-center gap-3 px-4 py-3">
-					<FolderIcon class="text-muted-foreground size-4" />
-					<span class="flex-1 truncate">{folder.name}</span>
-					<Button variant="ghost" size="sm" onclick={() => restoreFolder(folder.id)}>
-						<RotateCcwIcon data-icon="inline-start" />
-						Restore
-					</Button>
-				</li>
-			{/each}
-			{#each contents.files as file (file.id)}
-				<li class="flex items-center gap-3 px-4 py-3">
-					<FileIcon class="text-muted-foreground size-4" />
-					<span class="flex-1 truncate">{file.name}</span>
-					<Button variant="ghost" size="sm" onclick={() => restoreFile(file.id)}>
-						<RotateCcwIcon data-icon="inline-start" />
-						Restore
-					</Button>
-				</li>
-			{/each}
-		</ul>
+		<div class="border">
+			<Table.Root>
+				<Table.Header>
+					<Table.Row>
+						<Table.Head>Name</Table.Head>
+						<Table.Head class="w-0 text-right">Actions</Table.Head>
+					</Table.Row>
+				</Table.Header>
+				<Table.Body>
+					{#if contents === null}
+						{#each Array(3), i (i)}
+							<Table.Row>
+								<Table.Cell><Skeleton class="h-4 w-48" /></Table.Cell>
+								<Table.Cell></Table.Cell>
+							</Table.Row>
+						{/each}
+					{:else}
+						{#each contents.folders as folder (folder.id)}
+							<Table.Row>
+								<Table.Cell>
+									<span class="flex items-center gap-3">
+										<FolderIcon class="text-muted-foreground size-4 shrink-0" />
+										<span class="truncate font-medium">{folder.name}</span>
+									</span>
+								</Table.Cell>
+								<Table.Cell class="text-right">
+									<Button variant="ghost" size="sm" onclick={() => restoreFolder(folder.id)}>
+										<RotateCcwIcon data-icon="inline-start" />
+										Restore
+									</Button>
+								</Table.Cell>
+							</Table.Row>
+						{/each}
+						{#each contents.files as file (file.id)}
+							<Table.Row>
+								<Table.Cell>
+									<span class="flex items-center gap-3">
+										<FileIcon class="text-muted-foreground size-4 shrink-0" />
+										<span class="truncate font-medium">{file.name}</span>
+									</span>
+								</Table.Cell>
+								<Table.Cell class="text-right">
+									<Button variant="ghost" size="sm" onclick={() => restoreFile(file.id)}>
+										<RotateCcwIcon data-icon="inline-start" />
+										Restore
+									</Button>
+								</Table.Cell>
+							</Table.Row>
+						{/each}
+					{/if}
+				</Table.Body>
+			</Table.Root>
+		</div>
 	{/if}
 </div>

@@ -43,15 +43,14 @@
 
 <svelte:head><title>Set up · Cloud</title></svelte:head>
 
-<main class="bg-muted/40 flex min-h-svh flex-col items-center justify-center p-6">
+<div class="bg-muted flex min-h-svh flex-col items-center justify-center gap-6 p-6 md:p-10">
 	<div class="flex w-full max-w-sm flex-col gap-6">
-		<div class="flex flex-col items-center gap-2 text-center">
-			<div class="bg-primary text-primary-foreground flex size-10 items-center justify-center">
-				<CloudIcon class="size-5" />
+		<a href="/" class="flex items-center gap-2 self-center font-medium">
+			<div class="bg-primary text-primary-foreground flex size-6 items-center justify-center">
+				<CloudIcon class="size-4" />
 			</div>
-			<h1 class="font-heading text-xl font-semibold">Set up Cloud</h1>
-			<p class="text-muted-foreground text-sm">Create the first Admin account for this install.</p>
-		</div>
+			Cloud
+		</a>
 
 		{#if closed}
 			<Alert.Root>
@@ -64,37 +63,58 @@
 			</Alert.Root>
 		{:else}
 			<Card.Root>
-				<Card.Content class="pt-6">
+				<Card.Header class="text-center">
+					<Card.Title class="text-xl">Set up Cloud</Card.Title>
+					<Card.Description>Create the first Admin account for this install.</Card.Description>
+				</Card.Header>
+				<Card.Content>
 					<form onsubmit={submit}>
 						<Field.FieldGroup>
 							<Field.Field data-invalid={error ? true : undefined}>
 								<Field.FieldLabel for="username">Admin username</Field.FieldLabel>
-								<Input id="username" bind:value={username} autocomplete="username" required />
+								<Input
+									id="username"
+									name="username"
+									bind:value={username}
+									autocomplete="username"
+									required
+									aria-invalid={error ? true : undefined}
+								/>
 							</Field.Field>
 							<Field.Field data-invalid={error ? true : undefined}>
 								<Field.FieldLabel for="password">Password</Field.FieldLabel>
 								<Input
 									id="password"
+									name="password"
 									type="password"
 									bind:value={password}
 									autocomplete="new-password"
 									required
 									aria-invalid={error ? true : undefined}
 								/>
-								{#if error}
-									<Field.FieldDescription>{error}</Field.FieldDescription>
-								{/if}
+								<Field.FieldDescription>
+									{#if error}
+										{error}
+									{:else}
+										Use at least 8 characters. You can add more users after signing in.
+									{/if}
+								</Field.FieldDescription>
 							</Field.Field>
-							<Button type="submit" class="w-full" disabled={submitting}>
-								{#if submitting}
-									<Spinner data-icon="inline-start" />
-								{/if}
-								Create admin account
-							</Button>
+							<Field.Field>
+								<Button type="submit" disabled={submitting}>
+									{#if submitting}
+										<Spinner data-icon="inline-start" />
+									{/if}
+									Create admin account
+								</Button>
+								<Field.FieldDescription class="text-center">
+									Already set up? <a href="/login">Sign in</a>
+								</Field.FieldDescription>
+							</Field.Field>
 						</Field.FieldGroup>
 					</form>
 				</Card.Content>
 			</Card.Root>
 		{/if}
 	</div>
-</main>
+</div>

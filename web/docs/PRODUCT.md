@@ -33,17 +33,17 @@ durable infrastructure that happens to be beautiful.
 **Sturdy, honest, understated.** Calm and trustworthy above all — the interface
 reassures rather than alarms, states are always clear, nothing is flashy and
 everything is dependable. It is "design-forward" in the sense that craft is
-visible in *restraint*, not decoration: precise square-cornered geometry, a
+visible in _restraint_, not decoration: precise square-cornered geometry, a
 disciplined teal accent, self-hosted fonts, no gloss. Voice is plain, direct,
 and technically literate — it respects that the user runs their own infra. It's
-*your* cloud: the tone carries quiet ownership and privacy, never corporate
+_your_ cloud: the tone carries quiet ownership and privacy, never corporate
 polish for its own sake.
 
 ## Anti-references
 
 - **Consumer Big-Tech cloud** (Google Drive / Dropbox / iCloud): no rounded
   pastel cards, playful blobs, or marketing-y consumer gloss. This is the thing
-  users are self-hosting *away from*.
+  users are self-hosting _away from_.
 - **Crypto / AI dark-glass**: no glassmorphism, neon gradients, glowing accents,
   or over-produced "futuristic" chrome.
 - **Barebones / unstyled open-source tool**: no raw HTML tables, default fonts,

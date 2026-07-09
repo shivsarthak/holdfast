@@ -13,9 +13,15 @@
 
 	// The foundation slice wires the shell + API client. Real file browsing lands
 	// in a downstream slice; here we prove the API path via live storage usage.
-	const usage = $state<{ used: number | null; loading: boolean }>({ used: null, loading: true });
+	const usage = $state<{ used: number | null; loading: boolean; error: boolean }>({
+		used: null,
+		loading: true,
+		error: false
+	});
 
-	$effect(() => {
+	function loadUsage() {
+		usage.loading = true;
+		usage.error = false;
 		let cancelled = false;
 		api
 			.storageUsage()
@@ -23,7 +29,10 @@
 				if (!cancelled) usage.used = result.used_bytes;
 			})
 			.catch(() => {
-				if (!cancelled) usage.used = null;
+				if (!cancelled) {
+					usage.used = null;
+					usage.error = true;
+				}
 			})
 			.finally(() => {
 				if (!cancelled) usage.loading = false;
@@ -31,7 +40,9 @@
 		return () => {
 			cancelled = true;
 		};
-	});
+	}
+
+	$effect(loadUsage);
 </script>
 
 <svelte:head><title>Files · Cloud</title></svelte:head>
@@ -60,15 +71,30 @@
 				<Card.Title class="text-2xl">
 					{#if usage.loading}
 						<Skeleton class="h-8 w-24" />
+					{:else if usage.error}
+						<span class="text-muted-foreground">—</span>
 					{:else}
 						{formatBytes(usage.used ?? 0)}
 					{/if}
 				</Card.Title>
 			</Card.Header>
 			<Card.Footer>
-				<p class="text-muted-foreground text-sm">
-					Signed in as <span class="text-foreground font-medium">{session.current?.username}</span>
-				</p>
+				{#if usage.error}
+					<p class="text-muted-foreground flex items-center gap-2 text-sm">
+						Couldn't load usage.
+						<button
+							class="text-foreground font-medium underline underline-offset-4"
+							onclick={loadUsage}
+						>
+							Retry
+						</button>
+					</p>
+				{:else}
+					<p class="text-muted-foreground text-sm">
+						Signed in as <span class="text-foreground font-medium">{session.current?.username}</span
+						>
+					</p>
+				{/if}
 			</Card.Footer>
 		</Card.Root>
 	</div>

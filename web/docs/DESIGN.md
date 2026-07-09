@@ -8,7 +8,7 @@ scaffold (issue #13). A live, interactive version renders at **`/styleguide`**.
 
 - **SvelteKit** (Svelte 5, runes) built to static assets via `@sveltejs/adapter-static`
   (SPA, `ssr = false`). The Go backend serves the built bundle in production.
-- **shadcn-svelte** components (registry style `luma`, base color `mist`) sourced into
+- **shadcn-svelte** components (registry style `nova`, base color `neutral`) sourced into
   `src/lib/components/ui`. Configuration lives in `components.json`.
 - **Tailwind CSS v4** with design tokens defined as CSS custom properties in
   `src/routes/layout.css`.
@@ -22,26 +22,38 @@ semantic Tailwind utilities (`bg-background`, `text-muted-foreground`,
 `border-border`) — never raw color values, and never manual `dark:` color
 overrides.
 
-| Token                        | Role                                           |
-| ---------------------------- | ---------------------------------------------- |
-| `background` / `foreground`  | Page surface and primary text                  |
-| `card` / `card-foreground`   | Raised surfaces (cards, dialogs, popovers)     |
-| `primary`                    | Brand teal — primary actions, active nav, logo |
-| `secondary`                  | Low-emphasis surfaces and buttons              |
-| `muted` / `muted-foreground` | Subtle backgrounds and secondary/helper text   |
-| `accent`                     | Hover/active emphasis                          |
-| `destructive`                | Destructive actions and error states           |
-| `border` / `input` / `ring`  | Hairlines, form borders, focus rings           |
-| `sidebar*`                   | Dedicated sidebar palette                      |
+| Token                        | Role                                          |
+| ---------------------------- | --------------------------------------------- |
+| `background` / `foreground`  | Page surface and primary text                 |
+| `card` / `card-foreground`   | Raised surfaces (cards, dialogs, popovers)    |
+| `primary`                    | Primary actions, active nav, logo, focus ring |
+| `secondary`                  | Low-emphasis surfaces and buttons             |
+| `muted` / `muted-foreground` | Subtle backgrounds and secondary/helper text  |
+| `accent`                     | Hover/active emphasis                         |
+| `destructive`                | Destructive actions and error states          |
+| `border` / `input` / `ring`  | Hairlines, form borders, focus rings          |
+| `sidebar*`                   | Dedicated sidebar palette                     |
+
+> **Identity — current state vs. intended.** `layout.css` currently ships the
+> stock shadcn preset: `--primary` is a **blue** accent, `--radius: 0.375rem`
+> (rounded), and `--font-sans` is Inter. The brand identity in
+> [`PRODUCT.md`](./PRODUCT.md) — a disciplined **teal** accent, **square**
+> corners (`--radius: 0rem`), and self-hosted **Geist** (body) + **Instrument
+> Sans** (headings) — is the intended target but **not yet wired**. Geist and
+> Instrument Sans are installed (`@fontsource-variable/*`) but not imported, and
+> `--font-heading` is not yet defined, so the `font-heading` utility currently
+> falls back to the default sans. Wiring the identity is a single, isolated
+> `layout.css` + font-import change; every page already references the tokens
+> semantically, so it restyles the whole app without touching page code.
 
 ### Shape & type
 
-- **Radius:** `--radius: 0rem` — the design is intentionally **square-cornered**.
-  The `--radius-*` scale derives from this base, so bumping one variable restyles
-  the whole app.
-- **Headings:** `Instrument Sans` (`font-heading`).
-- **Body / UI:** `Geist` (`font-sans`, the default).
-- Both are self-hosted via `@fontsource-variable/*` — no external font requests.
+- **Radius:** driven by a single `--radius` token; the `--radius-*` scale derives
+  from it, so one variable restyles corner rounding app-wide. Ships at `0.375rem`
+  today; the intended brand value is `0rem` (square) — see the identity note above.
+- **Type:** one sans family carries headings, body, buttons, labels, and data.
+  `font-heading` is reserved for headings once Instrument Sans is wired; until
+  then it resolves to the default sans, so headings and body share a family.
 
 ## Layout & shell
 
@@ -73,13 +85,46 @@ These follow the shadcn-svelte skill rules (`web/.agents/skills/shadcn-svelte`):
   is mounted once in the root layout.
 - **Empty / Skeleton / Badge / Alert / Separator** are used instead of bespoke
   markup for those roles.
+- **Row lists** use the `Table` primitive (`Username`/`Name` + right-aligned
+  `Actions` column, `w-0 text-right` on the actions head) — never a hand-rolled
+  `<ul>`. Wrap the table in a plain `border` container.
+- **Destructive actions** (empty trash, remove user) are confirmed with
+  `AlertDialog`, never fired on a single click. The confirm uses a
+  `variant="destructive"` `AlertDialog.Action` and states what is deleted and
+  that it can't be undone.
 - **Spacing** uses `flex` + `gap-*`, not `space-*`.
+
+## Page conventions
+
+Every authenticated page is `PageHeader` (title + optional `actions` snippet) over
+a content region: `<div class="flex flex-1 flex-col gap-6 p-4 md:p-6">`. The
+`gap-6 p-4 md:p-6` container is the shared standard across Files, Trash, and Users.
+
+Each data surface handles four states with the same vocabulary:
+
+- **Loading** — skeletons shaped like the loaded content (table rows of
+  `Skeleton`, not a centered spinner).
+- **Empty** — `Empty.Root` with an icon, title, one-line description, and (where
+  an action applies) a primary button that teaches the next step.
+- **Error** — `Empty.Root` titled "Couldn't load …" with the error message and a
+  **Retry** button that re-runs the loader. Never a toast-only load error, and
+  never fabricated data (e.g. showing "0 B" when usage failed to load).
+- **Loaded** — the `Table`/content itself.
+
+Mutations (restore, create, remove) report via `toast.success` / `toast.error`;
+transient failures are toasts, load failures are the inline Error state above.
 
 ## Auth surfaces
 
+`/login` and `/setup` share one layout so the first two impressions are identical:
+a centered `bg-muted` column (`min-h-svh … gap-6 p-6 md:p-10`), the `size-6` logo
+mark + "Cloud" wordmark linking home, then a `Card` whose `Card.Header` holds the
+title and description. Only the copy and form differ.
+
 - **`/login`** — sign-in card; redirects to `?redirect=` target on success.
 - **`/setup`** — first-run bootstrap that creates the initial Admin, then signs in.
-  Returns to a "setup already complete" state if an Admin exists.
+  Swaps the card for a "setup already complete" `Alert` (with a link to `/login`)
+  when an Admin already exists.
 - The `(app)` layout guard (`+layout.ts`) probes `/api/session` and bounces
   unauthenticated visitors to `/login`.
 
