@@ -8,6 +8,7 @@
 	import ChevronUpIcon from '@lucide/svelte/icons/chevron-up';
 	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
 	import ChevronsUpDownIcon from '@lucide/svelte/icons/chevrons-up-down';
+	import DownloadIcon from '@lucide/svelte/icons/download';
 
 	export type FileSortKey = 'name' | 'size';
 	export type SortDir = 'asc' | 'desc';
@@ -72,6 +73,7 @@
 				{@render sortHeader('name', 'Name')}
 				<Table.Head class="w-32">Type</Table.Head>
 				{@render sortHeader('size', 'Size', true)}
+				<Table.Head class="w-0 text-right"><span class="sr-only">Actions</span></Table.Head>
 			</Table.Row>
 		</Table.Header>
 		<Table.Body>
@@ -95,6 +97,7 @@
 					</Table.Cell>
 					<Table.Cell class="text-muted-foreground">Folder</Table.Cell>
 					<Table.Cell class="text-muted-foreground text-right">—</Table.Cell>
+					<Table.Cell></Table.Cell>
 				</Table.Row>
 			{/each}
 			{#each files as file (file.id)}
@@ -118,6 +121,18 @@
 					<Table.Cell class="text-muted-foreground">{kind.label}</Table.Cell>
 					<Table.Cell class="text-muted-foreground text-right text-sm tabular-nums">
 						{formatBytes(file.size_bytes)}
+					</Table.Cell>
+					<Table.Cell class="text-right">
+						<Button
+							variant="ghost"
+							size="icon-sm"
+							href={api.fileDownloadUrl(file.id)}
+							download={file.name}
+							class="text-muted-foreground hover:text-foreground"
+							aria-label="Download {file.name}"
+						>
+							<DownloadIcon />
+						</Button>
 					</Table.Cell>
 				</Table.Row>
 			{/each}

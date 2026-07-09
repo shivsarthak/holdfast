@@ -10,4 +10,6 @@
 <svelte:head><link rel="icon" href={favicon} /></svelte:head>
 <ModeWatcher />
 {@render children()}
-<Toaster />
+<!-- Top-right so transient toasts never sit on top of the persistent transfer
+     tray, which owns the bottom-right corner. -->
+<Toaster position="top-right" />

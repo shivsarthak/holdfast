@@ -2,14 +2,15 @@
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { browser } from '$app/environment';
+	import { onMount } from 'svelte';
 	import AppHeader from '$lib/components/app/app-header.svelte';
 	import * as Empty from '$lib/components/ui/empty';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
-	import * as Table from '$lib/components/ui/table';
 	import { Button } from '$lib/components/ui/button';
 	import { Skeleton } from '$lib/components/ui/skeleton';
 	import ViewToggle, { type FileView } from '$lib/components/app/file-browser/view-toggle.svelte';
 	import NewFolderDialog from '$lib/components/app/file-browser/new-folder-dialog.svelte';
+	import UploadButton from '$lib/components/app/file-browser/upload-button.svelte';
 	import FolderCard from '$lib/components/app/file-browser/folder-card.svelte';
 	import FileCard from '$lib/components/app/file-browser/file-card.svelte';
 	import FileList, {
@@ -18,9 +19,11 @@
 	} from '$lib/components/app/file-browser/file-list.svelte';
 	import { api, type Folder, type FolderContents } from '$lib/api';
 	import { session } from '$lib/stores/session.svelte';
+	import { uploads } from '$lib/stores/uploads.svelte';
 	import FolderIcon from '@lucide/svelte/icons/folder';
 	import FolderOpenIcon from '@lucide/svelte/icons/folder-open';
 	import ArrowUpDownIcon from '@lucide/svelte/icons/arrow-up-down';
+	import UploadCloudIcon from '@lucide/svelte/icons/upload-cloud';
 
 	type Crumb = { label: string; href?: string };
 
@@ -70,6 +73,71 @@
 
 	function retry() {
 		if (currentFolderId) load(currentFolderId);
+	}
+
+	// Re-fetch the folder in place (no skeleton flash) so a completed upload
+	// appears — with its real, possibly auto-renamed, server name — without a full
+	// reload. A refresh failure keeps the current view rather than blanking it.
+	async function refresh() {
+		if (!currentFolderId) return;
+		try {
+			contents = await api.getFolder(currentFolderId);
+		} catch {
+			// Keep showing what we have; the next navigation or retry will recover.
+		}
+	}
+
+	// Coalesce a burst of completions (a multi-file drop) into one re-fetch.
+	let refreshTimer: ReturnType<typeof setTimeout> | null = null;
+	function scheduleRefresh() {
+		if (refreshTimer) return;
+		refreshTimer = setTimeout(() => {
+			refreshTimer = null;
+			refresh();
+		}, 200);
+	}
+
+	onMount(() =>
+		uploads.onComplete((item) => {
+			if (item.folderId === currentFolderId) scheduleRefresh();
+		})
+	);
+
+	// Drag-and-drop upload over the whole content region. A depth counter tolerates
+	// dragenter/leave firing for descendant elements, so the overlay doesn't flicker.
+	let dragDepth = $state(0);
+	const isDragging = $derived(dragDepth > 0);
+	const dropLabel = $derived(
+		contents && contents.folder.name !== '' ? contents.folder.name : 'Files'
+	);
+
+	function draggingFiles(event: DragEvent): boolean {
+		return !!event.dataTransfer && Array.from(event.dataTransfer.types).includes('Files');
+	}
+
+	function onDragEnter(event: DragEvent) {
+		if (!currentFolderId || !draggingFiles(event)) return;
+		event.preventDefault();
+		dragDepth += 1;
+	}
+
+	function onDragOver(event: DragEvent) {
+		if (!currentFolderId || !draggingFiles(event)) return;
+		event.preventDefault();
+		if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
+	}
+
+	function onDragLeave(event: DragEvent) {
+		if (!draggingFiles(event)) return;
+		dragDepth = Math.max(0, dragDepth - 1);
+	}
+
+	function onDrop(event: DragEvent) {
+		if (!currentFolderId || !draggingFiles(event)) return;
+		event.preventDefault();
+		dragDepth = 0;
+		const files = event.dataTransfer?.files;
+		if (files && files.length > 0) uploads.enqueue(Array.from(files), currentFolderId);
 	}
 
 	function onFolderCreated(folder: Folder) {
@@ -139,11 +207,21 @@
 
 		<ViewToggle bind:value={view} />
 
+		<UploadButton folderId={currentFolderId} />
+
 		<NewFolderDialog parentId={currentFolderId} oncreated={onFolderCreated} />
 	{/snippet}
 </AppHeader>
 
-<div class="flex flex-1 flex-col gap-6 p-4 md:p-6">
+<div
+	class="relative flex flex-1 flex-col gap-6 p-4 md:p-6"
+	role="region"
+	aria-label="Folder contents — drop files here to upload"
+	ondragenter={onDragEnter}
+	ondragover={onDragOver}
+	ondragleave={onDragLeave}
+	ondrop={onDrop}
+>
 	{#if loadError}
 		<Empty.Root>
 			<Empty.Header>
@@ -208,10 +286,15 @@
 			<Empty.Header>
 				<Empty.Media variant="icon"><FolderOpenIcon /></Empty.Media>
 				<Empty.Title>This folder is empty</Empty.Title>
-				<Empty.Description>Create a folder to start organizing your files here.</Empty.Description>
+				<Empty.Description>
+					Drag files here to upload, or create a folder to start organizing.
+				</Empty.Description>
 			</Empty.Header>
 			<Empty.Content>
-				<NewFolderDialog parentId={currentFolderId} oncreated={onFolderCreated} />
+				<div class="flex flex-wrap items-center justify-center gap-2">
+					<UploadButton folderId={currentFolderId} />
+					<NewFolderDialog parentId={currentFolderId} oncreated={onFolderCreated} />
+				</div>
 			</Empty.Content>
 		</Empty.Root>
 	{:else if view === 'grid'}
@@ -269,6 +352,22 @@
 				bind:sortDir
 				onOpenFolder={open}
 			/>
+		</div>
+	{/if}
+
+	<!-- Drop overlay: covers the content region while files are dragged over it.
+	     pointer-events-none so the drop lands on the region below, not the overlay. -->
+	{#if isDragging}
+		<div
+			class="border-primary/60 bg-primary/5 pointer-events-none absolute inset-2 z-20 flex flex-col items-center justify-center gap-3 border-2 border-dashed backdrop-blur-[1px] md:inset-4"
+			aria-hidden="true"
+		>
+			<div class="bg-primary/10 text-primary flex size-12 items-center justify-center rounded-full">
+				<UploadCloudIcon class="size-6" />
+			</div>
+			<p class="text-sm font-medium">
+				Drop to upload to <span class="text-primary">{dropLabel}</span>
+			</p>
 		</div>
 	{/if}
 </div>
