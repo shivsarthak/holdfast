@@ -47,6 +47,16 @@ export interface FolderContents {
 	ancestors: Folder[];
 }
 
+/**
+ * Items as they landed after a move/copy. Names may differ from the source
+ * items: the backend auto-renames on collision ("report.pdf" → "report (1).pdf"),
+ * and the UI diffs these against the requested items to surface that.
+ */
+export interface OperationItems {
+	files: ListedFile[];
+	folders: Folder[];
+}
+
 /** The principal plus their root folder id, from /api/login and /api/session. */
 export interface SessionResponse {
 	user: User;

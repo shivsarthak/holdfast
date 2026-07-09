@@ -3,11 +3,13 @@
 	import { goto } from '$app/navigation';
 	import { browser } from '$app/environment';
 	import { onMount } from 'svelte';
+	import { SvelteSet } from 'svelte/reactivity';
 	import AppHeader from '$lib/components/app/app-header.svelte';
 	import * as Empty from '$lib/components/ui/empty';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
 	import { Button } from '$lib/components/ui/button';
 	import { Skeleton } from '$lib/components/ui/skeleton';
+	import { Separator } from '$lib/components/ui/separator';
 	import ViewToggle, { type FileView } from '$lib/components/app/file-browser/view-toggle.svelte';
 	import NewFolderDialog from '$lib/components/app/file-browser/new-folder-dialog.svelte';
 	import UploadButton from '$lib/components/app/file-browser/upload-button.svelte';
@@ -17,15 +19,34 @@
 		type FileSortKey,
 		type SortDir
 	} from '$lib/components/app/file-browser/file-list.svelte';
-	import { api, type Folder, type FolderContents } from '$lib/api';
+	import RenameDialog, {
+		type RenameTarget
+	} from '$lib/components/app/file-browser/rename-dialog.svelte';
+	import FolderPickerDialog, {
+		type PickerRequest
+	} from '$lib/components/app/file-browser/folder-picker-dialog.svelte';
+	import { ITEMS_DRAG_TYPE, type DragPayload } from '$lib/components/app/file-browser/dnd';
+	import {
+		api,
+		type Folder,
+		type FolderContents,
+		type ListedFile,
+		type OperationItems
+	} from '$lib/api';
 	import { session } from '$lib/stores/session.svelte';
 	import { uploads } from '$lib/stores/uploads.svelte';
+	import { toast } from 'svelte-sonner';
 	import FolderIcon from '@lucide/svelte/icons/folder';
 	import FolderOpenIcon from '@lucide/svelte/icons/folder-open';
+	import FolderInputIcon from '@lucide/svelte/icons/folder-input';
+	import CopyIcon from '@lucide/svelte/icons/copy';
+	import Trash2Icon from '@lucide/svelte/icons/trash-2';
+	import XIcon from '@lucide/svelte/icons/x';
 	import ArrowUpDownIcon from '@lucide/svelte/icons/arrow-up-down';
 	import UploadCloudIcon from '@lucide/svelte/icons/upload-cloud';
 
-	type Crumb = { label: string; href?: string };
+	type Crumb = { label: string; href?: string; dropId?: string };
+	type BrowserItem = { type: 'file'; file: ListedFile } | { type: 'folder'; folder: Folder };
 
 	// The folder in view is driven by the ?folder= query param so the location is
 	// deep-linkable and survives a refresh; with no param we show the user's root.
@@ -59,11 +80,13 @@
 
 	// Reload whenever the target folder changes (navigation, or the root id
 	// resolving once the session settles). Reset to the loading state first so
-	// the skeleton — not the previous folder — shows during the fetch.
+	// the skeleton — not the previous folder — shows during the fetch. Selection
+	// belongs to a folder, so navigating away discards it.
 	$effect(() => {
 		const id = currentFolderId;
 		if (!id || id === loadedId) return;
 		contents = null;
+		clearSelection();
 		load(id);
 	});
 
@@ -75,9 +98,10 @@
 		if (currentFolderId) load(currentFolderId);
 	}
 
-	// Re-fetch the folder in place (no skeleton flash) so a completed upload
-	// appears — with its real, possibly auto-renamed, server name — without a full
-	// reload. A refresh failure keeps the current view rather than blanking it.
+	// Re-fetch the folder in place (no skeleton flash) so a completed upload or
+	// file operation shows its real, possibly auto-renamed, server state without
+	// a full reload. A refresh failure keeps the current view rather than
+	// blanking it.
 	async function refresh() {
 		if (!currentFolderId) return;
 		try {
@@ -102,6 +126,293 @@
 			if (item.folderId === currentFolderId) scheduleRefresh();
 		})
 	);
+
+	// ── Selection ────────────────────────────────────────────────────────────
+	// Multi-select is checkbox-driven: clicking names still opens/downloads, so
+	// the common path stays untouched. While anything is selected the header
+	// actions swap to a bulk-operations bar, and Escape backs out.
+
+	const selectedFiles = new SvelteSet<string>();
+	const selectedFolders = new SvelteSet<string>();
+	const selectionCount = $derived(selectedFiles.size + selectedFolders.size);
+
+	function clearSelection() {
+		selectedFiles.clear();
+		selectedFolders.clear();
+	}
+
+	function toggleFile(id: string, selected: boolean) {
+		if (selected) selectedFiles.add(id);
+		else selectedFiles.delete(id);
+	}
+
+	function toggleFolder(id: string, selected: boolean) {
+		if (selected) selectedFolders.add(id);
+		else selectedFolders.delete(id);
+	}
+
+	function toggleAll(selected: boolean) {
+		if (!selected || !contents) {
+			clearSelection();
+			return;
+		}
+		for (const folder of contents.folders) selectedFolders.add(folder.id);
+		for (const file of contents.files) selectedFiles.add(file.id);
+	}
+
+	/** The selected ids resolved to their listed objects (for names in toasts). */
+	function selectionItems(): { files: ListedFile[]; folders: Folder[] } {
+		return {
+			files: (contents?.files ?? []).filter((f) => selectedFiles.has(f.id)),
+			folders: (contents?.folders ?? []).filter((f) => selectedFolders.has(f.id))
+		};
+	}
+
+	function onKeydown(event: KeyboardEvent) {
+		if (event.key !== 'Escape') return;
+		// Open dialogs own Escape; only an on-page selection should be cleared.
+		if (renameTarget || pickerRequest || selectionCount === 0) return;
+		clearSelection();
+	}
+
+	// ── Rename ───────────────────────────────────────────────────────────────
+
+	let renameTarget = $state<RenameTarget | null>(null);
+
+	function onRenamed(target: RenameTarget, newName: string) {
+		// Patch the listing in place — renames are metadata-only and instant.
+		if (!contents) return;
+		if (target.type === 'file') {
+			contents = {
+				...contents,
+				files: contents.files.map((f) => (f.id === target.file.id ? { ...f, name: newName } : f))
+			};
+		} else {
+			contents = {
+				...contents,
+				folders: contents.folders.map((f) =>
+					f.id === target.folder.id ? { ...f, name: newName } : f
+				)
+			};
+		}
+	}
+
+	// ── Move & copy (picker) ─────────────────────────────────────────────────
+
+	let pickerRequest = $state<PickerRequest | null>(null);
+
+	function requestMove(item: BrowserItem) {
+		if (!currentFolderId) return;
+		pickerRequest = {
+			op: 'move',
+			files: item.type === 'file' ? [item.file] : [],
+			folders: item.type === 'folder' ? [item.folder] : [],
+			sourceFolderId: currentFolderId
+		};
+	}
+
+	function requestCopy(file: ListedFile) {
+		if (!currentFolderId) return;
+		pickerRequest = { op: 'copy', files: [file], folders: [], sourceFolderId: currentFolderId };
+	}
+
+	function moveSelection() {
+		if (!currentFolderId) return;
+		const { files, folders } = selectionItems();
+		pickerRequest = { op: 'move', files, folders, sourceFolderId: currentFolderId };
+	}
+
+	function copySelection() {
+		if (!currentFolderId) return;
+		// The bulk Copy button is disabled while folders are selected.
+		pickerRequest = {
+			op: 'copy',
+			files: selectionItems().files,
+			folders: [],
+			sourceFolderId: currentFolderId
+		};
+	}
+
+	// The backend auto-renames on collision and echoes back the landed items;
+	// diffing request vs. result is what lets the toast say so out loud instead
+	// of leaving the user to wonder why "report.pdf" is now "report (1).pdf".
+	function renameNote(
+		requested: { files: ListedFile[]; folders: Folder[] },
+		result: OperationItems
+	): string | null {
+		const renamed: string[] = [];
+		result.files.forEach((landed, i) => {
+			const req = requested.files[i];
+			if (req && landed.name !== req.name)
+				renamed.push(`“${req.name}” arrived as “${landed.name}”`);
+		});
+		result.folders.forEach((landed, i) => {
+			const req = requested.folders[i];
+			if (req && landed.name !== req.name)
+				renamed.push(`“${req.name}” arrived as “${landed.name}”`);
+		});
+		if (renamed.length === 0) return null;
+		if (renamed.length === 1) return `${renamed[0]} — a matching name was already there.`;
+		return `${renamed.length} items were renamed to avoid clashing with existing names.`;
+	}
+
+	function operationToast(
+		op: 'move' | 'copy',
+		requested: { files: ListedFile[]; folders: Folder[] },
+		destName: string,
+		result: OperationItems
+	) {
+		const count = requested.files.length + requested.folders.length;
+		const first = requested.files[0] ?? requested.folders[0];
+		const what = count === 1 && first ? `“${first.name}”` : `${count} items`;
+		const note = renameNote(requested, result);
+		toast.success(`${op === 'move' ? 'Moved' : 'Copied'} ${what} to “${destName}”.`, {
+			description: note ?? undefined
+		});
+	}
+
+	function onPickerDone(request: PickerRequest, destination: Folder, result: OperationItems) {
+		operationToast(
+			request.op,
+			request,
+			destination.name === '' ? 'Files' : destination.name,
+			result
+		);
+		clearSelection();
+		refresh();
+	}
+
+	async function duplicate(file: ListedFile) {
+		if (!currentFolderId) return;
+		try {
+			const result = await api.copyItems(currentFolderId, { file_ids: [file.id] });
+			const copy = result.files[0];
+			toast.success(
+				copy && copy.name !== file.name
+					? `Duplicated as “${copy.name}”.`
+					: `Duplicated “${file.name}”.`
+			);
+			refresh();
+		} catch (error) {
+			toast.error(error instanceof Error ? error.message : 'Could not duplicate this file.');
+		}
+	}
+
+	// ── Trash (with undo) ────────────────────────────────────────────────────
+	// Deleting only moves items to the Trash, so there's no blocking confirm —
+	// the toast's Undo restores in one click, and the Trash page remains the
+	// safety net. AlertDialog stays reserved for genuinely permanent actions.
+
+	async function trashItems(files: ListedFile[], folders: Folder[]) {
+		const results = await Promise.allSettled([
+			...files.map((f) => api.deleteFile(f.id)),
+			...folders.map((f) => api.deleteFolder(f.id))
+		]);
+		const fileResults = results.slice(0, files.length);
+		const folderResults = results.slice(files.length);
+		const trashedFiles = files.filter((_, i) => fileResults[i].status === 'fulfilled');
+		const trashedFolders = folders.filter((_, i) => folderResults[i].status === 'fulfilled');
+		const failed = results.length - trashedFiles.length - trashedFolders.length;
+
+		const trashedCount = trashedFiles.length + trashedFolders.length;
+		if (trashedCount > 0) {
+			const first = trashedFiles[0] ?? trashedFolders[0];
+			const what = trashedCount === 1 && first ? `“${first.name}”` : `${trashedCount} items`;
+			toast.success(`Moved ${what} to Trash.`, {
+				action: { label: 'Undo', onClick: () => restoreItems(trashedFiles, trashedFolders) }
+			});
+		}
+		if (failed > 0) {
+			toast.error(`Couldn't move ${failed} ${failed === 1 ? 'item' : 'items'} to Trash.`);
+		}
+		clearSelection();
+		refresh();
+	}
+
+	async function restoreItems(files: ListedFile[], folders: Folder[]) {
+		const results = await Promise.allSettled([
+			...files.map((f) => api.restoreFile(f.id)),
+			...folders.map((f) => api.restoreFolder(f.id))
+		]);
+		const failed = results.filter((r) => r.status === 'rejected').length;
+		if (failed === 0) toast.success('Restored.');
+		else toast.error(`Couldn't restore ${failed} ${failed === 1 ? 'item' : 'items'}.`);
+		refresh();
+	}
+
+	function requestDelete(item: BrowserItem) {
+		if (item.type === 'file') trashItems([item.file], []);
+		else trashItems([], [item.folder]);
+	}
+
+	function deleteSelection() {
+		const { files, folders } = selectionItems();
+		trashItems(files, folders);
+	}
+
+	// ── Drag to move ─────────────────────────────────────────────────────────
+	// Dragging an item that's part of the current selection moves the whole
+	// selection; dragging an unselected item moves just that one. Folder tiles,
+	// folder rows, and ancestor breadcrumbs all accept the drop. The custom
+	// MIME type keeps this fully separate from OS-file drag-upload.
+
+	let dragPayload = $state<DragPayload | null>(null);
+	const draggedFolderIds = $derived(new Set(dragPayload?.folder_ids ?? []));
+
+	function onDragStartItem(event: DragEvent, item: BrowserItem) {
+		const inSelection =
+			item.type === 'file' ? selectedFiles.has(item.file.id) : selectedFolders.has(item.folder.id);
+		const payload: DragPayload =
+			inSelection && selectionCount > 0
+				? { file_ids: [...selectedFiles], folder_ids: [...selectedFolders] }
+				: item.type === 'file'
+					? { file_ids: [item.file.id], folder_ids: [] }
+					: { file_ids: [], folder_ids: [item.folder.id] };
+		event.dataTransfer?.setData(ITEMS_DRAG_TYPE, JSON.stringify(payload));
+		if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move';
+		dragPayload = payload;
+	}
+
+	function onDragEndItem() {
+		dragPayload = null;
+	}
+
+	async function dropItems(destinationId: string) {
+		const payload = dragPayload;
+		dragPayload = null;
+		if (!payload || !contents) return;
+		// Dropping where the items already live, or a folder onto itself, is a no-op.
+		if (destinationId === contents.folder.id) return;
+		if (payload.folder_ids.includes(destinationId)) return;
+
+		const requested = {
+			files: contents.files.filter((f) => payload.file_ids.includes(f.id)),
+			folders: contents.folders.filter((f) => payload.folder_ids.includes(f.id))
+		};
+		const destination =
+			contents.folders.find((f) => f.id === destinationId) ??
+			contents.ancestors.find((f) => f.id === destinationId);
+		try {
+			const result = await api.moveItems(destinationId, payload);
+			operationToast(
+				'move',
+				requested,
+				destination ? (destination.name === '' ? 'Files' : destination.name) : 'folder',
+				result
+			);
+			clearSelection();
+			refresh();
+		} catch (error) {
+			toast.error(error instanceof Error ? error.message : 'Could not move these items.');
+		}
+	}
+
+	// ── Uploads (drag from OS) ───────────────────────────────────────────────
+
+	function onFolderCreated(folder: Folder) {
+		// Optimistically show the new folder without a round-trip.
+		if (contents) contents = { ...contents, folders: [...contents.folders, folder] };
+	}
 
 	// Drag-and-drop upload over the whole content region. A depth counter tolerates
 	// dragenter/leave firing for descendant elements, so the overlay doesn't flicker.
@@ -140,11 +451,6 @@
 		if (files && files.length > 0) uploads.enqueue(Array.from(files), currentFolderId);
 	}
 
-	function onFolderCreated(folder: Folder) {
-		// Optimistically show the new folder without a round-trip.
-		if (contents) contents = { ...contents, folders: [...contents.folders, folder] };
-	}
-
 	function hrefFor(folder: Folder): string {
 		return folder.parent_id === null ? '/' : `/?folder=${encodeURIComponent(folder.id)}`;
 	}
@@ -152,7 +458,12 @@
 	const crumbs = $derived.by<Crumb[]>(() => {
 		if (!contents) return [{ label: 'Files' }];
 		const label = (f: Folder) => (f.name === '' ? 'Files' : f.name);
-		const trail = contents.ancestors.map((f) => ({ label: label(f), href: hrefFor(f) }));
+		// Ancestors are drop targets: dragging items onto a crumb moves them up.
+		const trail = contents.ancestors.map((f) => ({
+			label: label(f),
+			href: hrefFor(f),
+			dropId: f.id
+		}));
 		return [...trail, { label: label(contents.folder) }];
 	});
 
@@ -178,38 +489,69 @@
 
 <svelte:head><title>Files · Cloud</title></svelte:head>
 
-<AppHeader {crumbs}>
+<svelte:window onkeydown={onKeydown} />
+
+<AppHeader {crumbs} oncrumbdrop={dropItems}>
 	{#snippet actions()}
-		{#if view === 'grid'}
-			<DropdownMenu.Root>
-				<DropdownMenu.Trigger>
-					{#snippet child({ props })}
-						<Button variant="outline" size="sm" disabled={!contents || isEmpty} {...props}>
-							<ArrowUpDownIcon data-icon="inline-start" />
-							<span class="sr-only sm:not-sr-only">Sort</span>
-						</Button>
-					{/snippet}
-				</DropdownMenu.Trigger>
-				<DropdownMenu.Content align="end" class="w-44">
-					<DropdownMenu.Label>Sort files by</DropdownMenu.Label>
-					<DropdownMenu.RadioGroup bind:value={sortKey}>
-						<DropdownMenu.RadioItem value="name">Name</DropdownMenu.RadioItem>
-						<DropdownMenu.RadioItem value="size">Size</DropdownMenu.RadioItem>
-					</DropdownMenu.RadioGroup>
-					<DropdownMenu.Separator />
-					<DropdownMenu.RadioGroup bind:value={sortDir}>
-						<DropdownMenu.RadioItem value="asc">Ascending</DropdownMenu.RadioItem>
-						<DropdownMenu.RadioItem value="desc">Descending</DropdownMenu.RadioItem>
-					</DropdownMenu.RadioGroup>
-				</DropdownMenu.Content>
-			</DropdownMenu.Root>
+		{#if selectionCount > 0}
+			<!-- Selection mode: bulk operations replace the browse actions. -->
+			<p class="text-sm font-medium tabular-nums" role="status" aria-live="polite">
+				{selectionCount} selected
+			</p>
+			<Separator orientation="vertical" class="!h-4" />
+			<Button variant="outline" size="sm" onclick={moveSelection}>
+				<FolderInputIcon data-icon="inline-start" />
+				<span class="sr-only sm:not-sr-only">Move</span>
+			</Button>
+			<Button
+				variant="outline"
+				size="sm"
+				onclick={copySelection}
+				disabled={selectedFolders.size > 0}
+				title={selectedFolders.size > 0 ? 'Folders can’t be copied' : undefined}
+			>
+				<CopyIcon data-icon="inline-start" />
+				<span class="sr-only sm:not-sr-only">Copy</span>
+			</Button>
+			<Button variant="outline" size="sm" onclick={deleteSelection}>
+				<Trash2Icon data-icon="inline-start" />
+				<span class="sr-only sm:not-sr-only">Trash</span>
+			</Button>
+			<Button variant="ghost" size="icon-sm" aria-label="Clear selection" onclick={clearSelection}>
+				<XIcon />
+			</Button>
+		{:else}
+			{#if view === 'grid'}
+				<DropdownMenu.Root>
+					<DropdownMenu.Trigger>
+						{#snippet child({ props })}
+							<Button variant="outline" size="sm" disabled={!contents || isEmpty} {...props}>
+								<ArrowUpDownIcon data-icon="inline-start" />
+								<span class="sr-only sm:not-sr-only">Sort</span>
+							</Button>
+						{/snippet}
+					</DropdownMenu.Trigger>
+					<DropdownMenu.Content align="end" class="w-44">
+						<DropdownMenu.Label>Sort files by</DropdownMenu.Label>
+						<DropdownMenu.RadioGroup bind:value={sortKey}>
+							<DropdownMenu.RadioItem value="name">Name</DropdownMenu.RadioItem>
+							<DropdownMenu.RadioItem value="size">Size</DropdownMenu.RadioItem>
+						</DropdownMenu.RadioGroup>
+						<DropdownMenu.Separator />
+						<DropdownMenu.RadioGroup bind:value={sortDir}>
+							<DropdownMenu.RadioItem value="asc">Ascending</DropdownMenu.RadioItem>
+							<DropdownMenu.RadioItem value="desc">Descending</DropdownMenu.RadioItem>
+						</DropdownMenu.RadioGroup>
+					</DropdownMenu.Content>
+				</DropdownMenu.Root>
+			{/if}
+
+			<ViewToggle bind:value={view} />
+
+			<UploadButton folderId={currentFolderId} />
+
+			<NewFolderDialog parentId={currentFolderId} oncreated={onFolderCreated} />
 		{/if}
-
-		<ViewToggle bind:value={view} />
-
-		<UploadButton folderId={currentFolderId} />
-
-		<NewFolderDialog parentId={currentFolderId} oncreated={onFolderCreated} />
 	{/snippet}
 </AppHeader>
 
@@ -312,7 +654,21 @@
 						style="grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));"
 					>
 						{#each sortedFolders as folder, i (folder.id)}
-							<FolderCard {folder} index={i} onclick={() => open(folder.id)} />
+							<FolderCard
+								{folder}
+								index={i}
+								onclick={() => open(folder.id)}
+								selected={selectedFolders.has(folder.id)}
+								selectionActive={selectionCount > 0}
+								onSelectedChange={(selected) => toggleFolder(folder.id, selected)}
+								onRename={() => (renameTarget = { type: 'folder', folder })}
+								onMove={() => requestMove({ type: 'folder', folder })}
+								onDelete={() => requestDelete({ type: 'folder', folder })}
+								onDragStartItem={(event) => onDragStartItem(event, { type: 'folder', folder })}
+								{onDragEndItem}
+								dropDisabled={draggedFolderIds.has(folder.id)}
+								onDropItems={() => dropItems(folder.id)}
+							/>
 						{/each}
 					</div>
 				</section>
@@ -331,7 +687,20 @@
 						style="grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));"
 					>
 						{#each sortedFiles as file, i (file.id)}
-							<FileCard {file} index={i} />
+							<FileCard
+								{file}
+								index={i}
+								selected={selectedFiles.has(file.id)}
+								selectionActive={selectionCount > 0}
+								onSelectedChange={(selected) => toggleFile(file.id, selected)}
+								onRename={() => (renameTarget = { type: 'file', file })}
+								onMove={() => requestMove({ type: 'file', file })}
+								onCopy={() => requestCopy(file)}
+								onDuplicate={() => duplicate(file)}
+								onDelete={() => requestDelete({ type: 'file', file })}
+								onDragStartItem={(event) => onDragStartItem(event, { type: 'file', file })}
+								{onDragEndItem}
+							/>
 						{/each}
 					</div>
 				</section>
@@ -351,6 +720,20 @@
 				bind:sortKey
 				bind:sortDir
 				onOpenFolder={open}
+				{selectedFolders}
+				{selectedFiles}
+				onToggleFolder={toggleFolder}
+				onToggleFile={toggleFile}
+				onToggleAll={toggleAll}
+				onRequestRename={(item) => (renameTarget = item)}
+				onRequestMove={requestMove}
+				onRequestCopy={requestCopy}
+				onRequestDuplicate={duplicate}
+				onRequestDelete={requestDelete}
+				{onDragStartItem}
+				{onDragEndItem}
+				{draggedFolderIds}
+				onDropOnFolder={dropItems}
 			/>
 		</div>
 	{/if}
@@ -371,3 +754,6 @@
 		</div>
 	{/if}
 </div>
+
+<RenameDialog bind:target={renameTarget} onrenamed={onRenamed} />
+<FolderPickerDialog bind:request={pickerRequest} ondone={onPickerDone} />

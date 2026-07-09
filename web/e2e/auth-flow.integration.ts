@@ -148,8 +148,9 @@ test('create a folder, then browse in and back out via breadcrumbs', async ({ pa
 	await dialog.getByLabel('Name').fill(folderName);
 	await dialog.getByRole('button', { name: 'Create folder' }).click();
 
-	// The new folder appears in the listing (create-folder works).
-	const folderTile = page.getByRole('button', { name: folderName });
+	// The new folder appears in the listing (create-folder works). Exact, since
+	// the tile also carries an "Actions for …" kebab that matches on substring.
+	const folderTile = page.getByRole('button', { name: folderName, exact: true });
 	await expect(folderTile).toBeVisible();
 
 	// Browsing into it deep-links via ?folder= and shows an empty state.
@@ -163,7 +164,7 @@ test('create a folder, then browse in and back out via breadcrumbs', async ({ pa
 	await expect(breadcrumb.getByText(folderName)).toBeVisible();
 	await breadcrumb.getByRole('link', { name: 'Files' }).click();
 	await expect(page).toHaveURL(/\/$/);
-	await expect(page.getByRole('button', { name: folderName })).toBeVisible();
+	await expect(page.getByRole('button', { name: folderName, exact: true })).toBeVisible();
 });
 
 test('renders a real thumbnail for an uploaded image', async ({ page }) => {

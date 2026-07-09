@@ -2,17 +2,49 @@
 	import * as Sidebar from '$lib/components/ui/sidebar';
 	import * as Breadcrumb from '$lib/components/ui/breadcrumb';
 	import { Separator } from '$lib/components/ui/separator';
+	import { draggingItems } from '$lib/components/app/file-browser/dnd';
 	import type { Snippet } from 'svelte';
 
 	export interface Crumb {
 		label: string;
 		href?: string;
+		/** Set (with `oncrumbdrop`) to let this crumb accept dragged browser items. */
+		dropId?: string;
 	}
 
 	// Sticky top bar for authenticated pages: sidebar toggle, a breadcrumb trail,
 	// and an optional actions slot on the right. The final crumb is the current
 	// page (never a link); earlier crumbs link back up the tree.
-	let { crumbs, actions }: { crumbs: Crumb[]; actions?: Snippet } = $props();
+	//
+	// Pages that support drag-to-move (the file browser) mark ancestor crumbs
+	// with a `dropId` and handle `oncrumbdrop` — dragging items onto a crumb
+	// moves them up the tree, the same gesture Finder and Drive teach.
+	let {
+		crumbs,
+		actions,
+		oncrumbdrop
+	}: { crumbs: Crumb[]; actions?: Snippet; oncrumbdrop?: (dropId: string) => void } = $props();
+
+	let dropCrumbId = $state<string | null>(null);
+
+	function crumbDragOver(event: DragEvent, dropId: string) {
+		if (!oncrumbdrop || !draggingItems(event)) return;
+		event.preventDefault();
+		if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+		dropCrumbId = dropId;
+	}
+
+	function crumbDragLeave(event: DragEvent, dropId: string) {
+		if (!draggingItems(event)) return;
+		if (dropCrumbId === dropId) dropCrumbId = null;
+	}
+
+	function crumbDrop(event: DragEvent, dropId: string) {
+		if (!oncrumbdrop || !draggingItems(event)) return;
+		event.preventDefault();
+		dropCrumbId = null;
+		oncrumbdrop(dropId);
+	}
 </script>
 
 <header
@@ -27,7 +59,25 @@
 					{#if i === crumbs.length - 1}
 						<Breadcrumb.Page class="font-heading font-semibold">{crumb.label}</Breadcrumb.Page>
 					{:else if crumb.href}
-						<Breadcrumb.Link href={crumb.href}>{crumb.label}</Breadcrumb.Link>
+						<span
+							role="presentation"
+							class={crumb.dropId && dropCrumbId === crumb.dropId
+								? 'bg-primary/10 text-primary -mx-1.5 -my-1 rounded-md px-1.5 py-1'
+								: crumb.dropId
+									? '-mx-1.5 -my-1 rounded-md px-1.5 py-1'
+									: undefined}
+							ondragover={crumb.dropId
+								? (event: DragEvent) => crumbDragOver(event, crumb.dropId!)
+								: undefined}
+							ondragleave={crumb.dropId
+								? (event: DragEvent) => crumbDragLeave(event, crumb.dropId!)
+								: undefined}
+							ondrop={crumb.dropId
+								? (event: DragEvent) => crumbDrop(event, crumb.dropId!)
+								: undefined}
+						>
+							<Breadcrumb.Link href={crumb.href}>{crumb.label}</Breadcrumb.Link>
+						</span>
 					{:else}
 						<span class="text-muted-foreground">{crumb.label}</span>
 					{/if}

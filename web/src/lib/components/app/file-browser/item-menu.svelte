@@ -1,0 +1,100 @@
+<script lang="ts">
+	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
+	import { Button } from '$lib/components/ui/button';
+	import { api, type Folder, type ListedFile } from '$lib/api';
+	import PencilIcon from '@lucide/svelte/icons/pencil';
+	import FolderInputIcon from '@lucide/svelte/icons/folder-input';
+	import CopyIcon from '@lucide/svelte/icons/copy';
+	import CopyPlusIcon from '@lucide/svelte/icons/copy-plus';
+	import DownloadIcon from '@lucide/svelte/icons/download';
+	import Trash2Icon from '@lucide/svelte/icons/trash-2';
+	import MoreHorizontalIcon from '@lucide/svelte/icons/more-horizontal';
+
+	// Per-item actions kebab, shared by grid tiles and list rows. Menu choices
+	// only *request* operations — the dialogs and API calls live at the page
+	// level so one instance serves every item (and survives the row unmounting
+	// after a successful operation, like the admin table's delete confirm).
+	// Copy is deliberately file-only in the UI; folders move, files also copy.
+	let {
+		item,
+		onRename,
+		onMove,
+		onCopy,
+		onDuplicate,
+		onDelete,
+		class: className
+	}: {
+		item: { type: 'file'; file: ListedFile } | { type: 'folder'; folder: Folder };
+		onRename: () => void;
+		onMove: () => void;
+		onCopy?: () => void;
+		onDuplicate?: () => void;
+		onDelete: () => void;
+		class?: string;
+	} = $props();
+
+	const name = $derived(item.type === 'file' ? item.file.name : item.folder.name);
+</script>
+
+<DropdownMenu.Root>
+	<DropdownMenu.Trigger>
+		{#snippet child({ props })}
+			<Button
+				variant="ghost"
+				size="icon-sm"
+				class="text-muted-foreground hover:text-foreground {className ?? ''}"
+				aria-label="Actions for {name}"
+				{...props}
+			>
+				<MoreHorizontalIcon />
+			</Button>
+		{/snippet}
+	</DropdownMenu.Trigger>
+	<DropdownMenu.Content align="end" class="w-44">
+		<DropdownMenu.Group>
+			<DropdownMenu.Item onSelect={onRename}>
+				<PencilIcon data-icon="inline-start" />
+				Rename
+			</DropdownMenu.Item>
+			<DropdownMenu.Item onSelect={onMove}>
+				<FolderInputIcon data-icon="inline-start" />
+				Move to…
+			</DropdownMenu.Item>
+			{#if item.type === 'file'}
+				{#if onDuplicate}
+					<DropdownMenu.Item onSelect={onDuplicate}>
+						<CopyPlusIcon data-icon="inline-start" />
+						Duplicate
+					</DropdownMenu.Item>
+				{/if}
+				{#if onCopy}
+					<DropdownMenu.Item onSelect={onCopy}>
+						<CopyIcon data-icon="inline-start" />
+						Copy to…
+					</DropdownMenu.Item>
+				{/if}
+			{/if}
+		</DropdownMenu.Group>
+		{#if item.type === 'file'}
+			{@const downloadHref = api.fileDownloadUrl(item.file.id)}
+			<DropdownMenu.Separator />
+			<DropdownMenu.Group>
+				<DropdownMenu.Item>
+					{#snippet child({ props })}
+						<a href={downloadHref} download {...props}>
+							<DownloadIcon data-icon="inline-start" />
+							Download
+						</a>
+					{/snippet}
+				</DropdownMenu.Item>
+			</DropdownMenu.Group>
+		{/if}
+		<DropdownMenu.Separator />
+		<DropdownMenu.Group>
+			<DropdownMenu.Item variant="destructive" onSelect={onDelete}>
+				<Trash2Icon data-icon="inline-start" />
+				Move to Trash
+			</DropdownMenu.Item>
+		</DropdownMenu.Group>
+	</DropdownMenu.Content>
+</DropdownMenu.Root>

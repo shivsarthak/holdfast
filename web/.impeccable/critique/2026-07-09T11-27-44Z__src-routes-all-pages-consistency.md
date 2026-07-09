@@ -6,37 +6,39 @@ p1_count: 2
 timestamp: 2026-07-09T11-27-44Z
 slug: src-routes-all-pages-consistency
 ---
+
 Method: dual-agent (A: a8e09f816ffc93277 · B: a902eed2c0512567a)
 
 # Critique — All pages, consistency vs `/login`
 
 ## Design Health Score
 
-| # | Heuristic | Score | Key Issue |
-|---|-----------|-------|-----------|
-| 1 | Visibility of System Status | 3 | Good spinners/skeletons, but Files shows "0 B" on API failure (fabricated status); Trash load error is toast-only/ephemeral. |
-| 2 | Match System / Real World | 3 | Plain, honest language; "install" is mild sysadmin jargon that fits the self-host audience. |
-| 3 | User Control and Freedom | 3 | Trash restore is good; but "Empty trash" and per-user "Remove" have no confirmation for irreversible actions. |
-| 4 | Consistency and Standards | 1 | Divergent auth screens; 3 gap values; 2 list primitives (ul vs Table); 3 empty-state treatments; 3 error patterns; tokens don't match documented system. |
-| 5 | Error Prevention | 2 | No confirm on Empty trash / Remove user; no password min-length hint on setup or add-user. |
-| 6 | Recognition Rather Than Recall | 3 | Icons paired with labels throughout. |
-| 7 | Flexibility and Efficiency | 2 | No keyboard shortcuts; no bulk actions in Trash; Files primary actions are disabled (foundation slice). |
-| 8 | Aesthetic and Minimalist Design | 3 | Clean and uncluttered; undermined by unthemed stock look + shadow scale vs "restraint" brief. |
-| 9 | Error Recovery | 2 | Users page nails it (inline Empty + Retry); Trash and Files don't. |
-| 10 | Help and Documentation | 2 | Honest inline microcopy, but no first-run guidance beyond the setup line. |
-| **Total** | | **24/40** | **Acceptable — dragged entirely by Consistency (1/4), which is the brief's primary lens.** |
+| #         | Heuristic                       | Score     | Key Issue                                                                                                                                                |
+| --------- | ------------------------------- | --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1         | Visibility of System Status     | 3         | Good spinners/skeletons, but Files shows "0 B" on API failure (fabricated status); Trash load error is toast-only/ephemeral.                             |
+| 2         | Match System / Real World       | 3         | Plain, honest language; "install" is mild sysadmin jargon that fits the self-host audience.                                                              |
+| 3         | User Control and Freedom        | 3         | Trash restore is good; but "Empty trash" and per-user "Remove" have no confirmation for irreversible actions.                                            |
+| 4         | Consistency and Standards       | 1         | Divergent auth screens; 3 gap values; 2 list primitives (ul vs Table); 3 empty-state treatments; 3 error patterns; tokens don't match documented system. |
+| 5         | Error Prevention                | 2         | No confirm on Empty trash / Remove user; no password min-length hint on setup or add-user.                                                               |
+| 6         | Recognition Rather Than Recall  | 3         | Icons paired with labels throughout.                                                                                                                     |
+| 7         | Flexibility and Efficiency      | 2         | No keyboard shortcuts; no bulk actions in Trash; Files primary actions are disabled (foundation slice).                                                  |
+| 8         | Aesthetic and Minimalist Design | 3         | Clean and uncluttered; undermined by unthemed stock look + shadow scale vs "restraint" brief.                                                            |
+| 9         | Error Recovery                  | 2         | Users page nails it (inline Empty + Retry); Trash and Files don't.                                                                                       |
+| 10        | Help and Documentation          | 2         | Honest inline microcopy, but no first-run guidance beyond the setup line.                                                                                |
+| **Total** |                                 | **24/40** | **Acceptable — dragged entirely by Consistency (1/4), which is the brief's primary lens.**                                                               |
 
 ## Anti-Patterns Verdict
 
 **Deterministic scan:** `detect.mjs --json src/routes` → `[]`. Zero slop patterns, zero false positives. The markup discipline is clean.
 
-**LLM assessment:** Not slop in intent — real component discipline (shared PageHeader, correct shadcn Field/Empty/Table usage, honest microcopy). But it currently *reads* as an unfinished template: the documented identity (teal / square / Instrument+Geist) is not rendering, and pages diverge on every secondary decision.
+**LLM assessment:** Not slop in intent — real component discipline (shared PageHeader, correct shadcn Field/Empty/Table usage, honest microcopy). But it currently _reads_ as an unfinished template: the documented identity (teal / square / Instrument+Geist) is not rendering, and pages diverge on every secondary decision.
 
 **Browser evidence (login + setup, live at :5173):** setup's logo mark measures 40×40 vs login's 24×24 (~67% larger); setup is icon-only, login pairs the mark with a "Cloud" wordmark; setup's title is an `<h1>` above the card, login's is a `div` CardTitle inside the card. No horizontal overflow at 390px on either. Login has no semantic `<h1>` at all (title is a div). Inputs lack `name` attributes on both.
 
 ## The verified P0 the brief sits on top of
 
 `layout.css` ships the stock shadcn **blue** preset, not the documented Cloud system:
+
 - `--radius: 0.375rem` — rounded, but DESIGN.md specifies square `0rem`.
 - `--primary: oklch(0.6231 0.1880 259.8145)` — hue 259 is **blue/indigo, not teal**.
 - `--font-sans: Inter`; `--font-heading` is **never defined** and not exposed in `@theme inline`, so every `font-heading` utility silently no-ops.

@@ -1,5 +1,5 @@
 import { request } from './client';
-import type { FolderContents, ShareLink } from './types';
+import type { FolderContents, OperationItems, ShareLink } from './types';
 
 // Folder + file operations. The file tree is keyed by folder id; a user's root
 // folder id comes from the session bootstrap / login response.
@@ -40,22 +40,22 @@ export function deleteFile(id: string): Promise<void> {
 	return request(`/api/files/${encodeURIComponent(id)}`, { method: 'DELETE' });
 }
 
-/** Move files/folders into a destination folder. */
+/** Move files/folders into a destination folder. Returns them as they landed. */
 export function moveItems(
 	destinationFolderId: string,
 	items: { file_ids?: string[]; folder_ids?: string[] }
-): Promise<void> {
+): Promise<OperationItems> {
 	return request(`/api/folders/${encodeURIComponent(destinationFolderId)}/move`, {
 		method: 'POST',
 		body: items
 	});
 }
 
-/** Copy files/folders into a destination folder. */
+/** Copy files/folders into a destination folder. Returns the new copies. */
 export function copyItems(
 	destinationFolderId: string,
 	items: { file_ids?: string[]; folder_ids?: string[] }
-): Promise<void> {
+): Promise<OperationItems> {
 	return request(`/api/folders/${encodeURIComponent(destinationFolderId)}/copy`, {
 		method: 'POST',
 		body: items

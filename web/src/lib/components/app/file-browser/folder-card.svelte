@@ -1,50 +1,177 @@
 <script lang="ts">
 	import type { Folder } from '$lib/api';
+	import { Checkbox } from '$lib/components/ui/checkbox';
+	import ItemMenu from './item-menu.svelte';
+	import { draggingItems } from './dnd';
 	import FolderIcon from '@lucide/svelte/icons/folder';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 
-	// Canonical grid representation of a Folder across the app: a tactile tile with
-	// an accent icon chip, name, and a hover lift + reveal chevron. Renders as an
-	// anchor when `href` is given, otherwise a button driven by `onclick`. `index`
-	// drives the staggered entrance so a grid of these animates in sequence.
+	// Canonical grid representation of a Folder across the app: a tactile tile
+	// with an accent icon chip, name, and a hover lift. Renders the open control
+	// as an anchor when `href` is given, otherwise a button driven by `onclick`.
+	// `index` drives the staggered entrance so a grid of these animates in
+	// sequence.
+	//
+	// File-operations affordances are all opt-in via callbacks: the icon chip
+	// doubles as the selection control (hover or an active selection swaps the
+	// glyph for a checkbox), a kebab menu replaces the reveal chevron, and the
+	// tile can act as a drag source and a drop target for moving items into it.
 	let {
 		folder,
 		href,
 		onclick,
 		subtitle = 'Folder',
-		index = 0
+		index = 0,
+		selected = false,
+		selectionActive = false,
+		onSelectedChange,
+		onRename,
+		onMove,
+		onDelete,
+		onDragStartItem,
+		onDragEndItem,
+		dropDisabled = false,
+		onDropItems
 	}: {
 		folder: Folder;
 		href?: string;
 		onclick?: () => void;
 		subtitle?: string;
 		index?: number;
+		selected?: boolean;
+		selectionActive?: boolean;
+		onSelectedChange?: (selected: boolean) => void;
+		onRename?: () => void;
+		onMove?: () => void;
+		onDelete?: () => void;
+		onDragStartItem?: (event: DragEvent) => void;
+		onDragEndItem?: () => void;
+		/** True while this folder is itself being dragged — it can't receive the drop. */
+		dropDisabled?: boolean;
+		onDropItems?: () => void;
 	} = $props();
 
-	const cls =
-		'tile-in group bg-card hover:border-primary/40 hover:bg-accent/40 focus-visible:ring-ring/60 flex w-full items-center gap-3 border p-3 text-left transition-[color,background-color,border-color,box-shadow,transform] duration-150 ease-out hover:-translate-y-px hover:shadow-sm focus-visible:ring-2 focus-visible:outline-none';
+	const hasMenu = $derived(!!(onRename && onMove && onDelete));
+
+	let dragging = $state(false);
+	// Depth counter tolerates dragenter/leave firing for descendants, mirroring
+	// the page-level upload overlay.
+	let dropDepth = $state(0);
+	const dropActive = $derived(dropDepth > 0 && !dropDisabled && !dragging);
+
+	function onDragStart(event: DragEvent) {
+		if (!onDragStartItem) return;
+		dragging = true;
+		onDragStartItem(event);
+	}
+
+	function onDragEnd() {
+		dragging = false;
+		onDragEndItem?.();
+	}
+
+	function onDragEnter(event: DragEvent) {
+		if (!onDropItems || !draggingItems(event)) return;
+		event.preventDefault();
+		event.stopPropagation();
+		dropDepth += 1;
+	}
+
+	function onDragOver(event: DragEvent) {
+		if (!onDropItems || !draggingItems(event)) return;
+		event.preventDefault();
+		event.stopPropagation();
+		if (event.dataTransfer) event.dataTransfer.dropEffect = dropDisabled ? 'none' : 'move';
+	}
+
+	function onDragLeave(event: DragEvent) {
+		if (!draggingItems(event)) return;
+		dropDepth = Math.max(0, dropDepth - 1);
+	}
+
+	function onDrop(event: DragEvent) {
+		if (!onDropItems || !draggingItems(event)) return;
+		event.preventDefault();
+		event.stopPropagation();
+		dropDepth = 0;
+		if (!dropDisabled) onDropItems();
+	}
+
+	const openCls =
+		'before:absolute before:inset-0 focus-visible:ring-ring/60 min-w-0 flex-1 text-left focus-visible:ring-2 focus-visible:outline-none';
+
+	// Reveal utilities for the selection checkbox and kebab: hidden until the
+	// tile is hovered/focused, pinned while relevant (selected, selection mode,
+	// open menu), and always available on coarse pointers where hover doesn't exist.
+	const revealCls =
+		'opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:opacity-100';
 </script>
 
-{#snippet body()}
+<div
+	role="presentation"
+	style="--i: {index};"
+	draggable={onDragStartItem ? true : undefined}
+	ondragstart={onDragStart}
+	ondragend={onDragEnd}
+	ondragenter={onDragEnter}
+	ondragover={onDragOver}
+	ondragleave={onDragLeave}
+	ondrop={onDrop}
+	class="tile-in group relative flex w-full items-center gap-3 border p-3 transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-150 ease-out
+		{dropActive
+		? 'border-primary bg-primary/10'
+		: selected
+			? 'border-primary/50 bg-primary/5'
+			: 'bg-card hover:border-primary/40 hover:bg-accent/40'}
+		{dragging ? 'opacity-50' : 'hover:-translate-y-px hover:shadow-sm'}"
+>
 	<span
-		class="bg-primary/10 text-primary group-hover:bg-primary/15 flex size-10 shrink-0 items-center justify-center rounded-md transition-colors"
+		class="bg-primary/10 text-primary group-hover:bg-primary/15 relative flex size-10 shrink-0 items-center justify-center rounded-md transition-colors"
 	>
 		<FolderIcon class="size-5" />
+		{#if onSelectedChange}
+			<span
+				class="bg-card absolute inset-0 z-10 flex items-center justify-center rounded-md border {revealCls} {selected ||
+				selectionActive
+					? 'opacity-100'
+					: ''} {selected ? 'border-primary/50' : ''}"
+			>
+				<Checkbox
+					checked={selected}
+					onCheckedChange={(checked) => onSelectedChange(checked === true)}
+					aria-label="Select {folder.name}"
+				/>
+			</span>
+		{/if}
 	</span>
-	<span class="min-w-0 flex-1">
-		<span class="block truncate text-sm font-medium" title={folder.name}>{folder.name}</span>
-		<span class="text-muted-foreground block text-xs">{subtitle}</span>
-	</span>
-	<ChevronRightIcon
-		class="size-4 shrink-0 text-transparent transition-colors group-hover:text-muted-foreground"
-	/>
-{/snippet}
 
-{#if href}
-	<a {href} style="--i: {index};" class={cls}>{@render body()}</a>
-{:else}
-	<button type="button" {onclick} style="--i: {index};" class={cls}>{@render body()}</button>
-{/if}
+	{#if href}
+		<a {href} draggable="false" aria-label={folder.name} class={openCls}>
+			<span class="block truncate text-sm font-medium" title={folder.name}>{folder.name}</span>
+			<span class="text-muted-foreground block text-xs">{subtitle}</span>
+		</a>
+	{:else}
+		<button type="button" {onclick} aria-label={folder.name} class={openCls}>
+			<span class="block truncate text-sm font-medium" title={folder.name}>{folder.name}</span>
+			<span class="text-muted-foreground block text-xs">{subtitle}</span>
+		</button>
+	{/if}
+
+	{#if hasMenu}
+		<span class="relative z-10 shrink-0 {revealCls} has-[[data-state=open]]:opacity-100">
+			<ItemMenu
+				item={{ type: 'folder', folder }}
+				onRename={onRename!}
+				onMove={onMove!}
+				onDelete={onDelete!}
+			/>
+		</span>
+	{:else}
+		<ChevronRightIcon
+			class="group-hover:text-muted-foreground size-4 shrink-0 text-transparent transition-colors"
+		/>
+	{/if}
+</div>
 
 <style>
 	@keyframes tile-in {
