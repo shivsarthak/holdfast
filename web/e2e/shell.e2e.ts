@@ -21,7 +21,9 @@ test('unauthenticated visitors are redirected to login', async ({ page }) => {
 
 test('first-run setup page renders the bootstrap form', async ({ page }) => {
 	await page.goto('/setup');
-	await expect(page.getByRole('heading', { name: 'Set up Cloud' })).toBeVisible();
+	await expect(page.getByText('Set up Cloud')).toBeVisible();
+	await expect(page.getByLabel('Admin username')).toBeVisible();
+	await expect(page.getByLabel('Confirm password')).toBeVisible();
 	await expect(page.getByRole('button', { name: 'Create admin account' })).toBeVisible();
 });
 
