@@ -53,6 +53,15 @@ type folder struct {
 	Name     string  `json:"name"`
 }
 
+// sessionResponse is the authenticated principal plus the id of the user's
+// private root folder. The root id is not on the `user` struct (which is the
+// broadly-shared request principal) but the SPA needs it to open the file
+// browser at the user's root, so /api/login and /api/session both surface it.
+type sessionResponse struct {
+	User         user   `json:"user"`
+	RootFolderID string `json:"root_folder_id"`
+}
+
 type credentialsRequest struct {
 	Username string `json:"username"`
 	Password string `json:"password"`
@@ -212,8 +221,14 @@ VALUES (?, ?, ?, ?, ?, ?)`,
 		now.Format(time.RFC3339Nano), found.ID,
 	)
 
+	rootID, err := a.rootFolderID(r.Context(), found.ID)
+	if err != nil {
+		respondError(w, http.StatusInternalServerError, "resolve root folder")
+		return
+	}
+
 	http.SetCookie(w, sessionCookie(token, now.Add(sessionDuration)))
-	respondJSON(w, http.StatusOK, map[string]user{"user": found})
+	respondJSON(w, http.StatusOK, sessionResponse{User: found, RootFolderID: rootID})
 }
 
 func (a *App) handleLogout(w http.ResponseWriter, r *http.Request) {
@@ -237,7 +252,12 @@ func (a *App) handleSession(w http.ResponseWriter, r *http.Request) {
 		respondError(w, http.StatusUnauthorized, "authentication required")
 		return
 	}
-	respondJSON(w, http.StatusOK, map[string]user{"user": currentUser})
+	rootID, err := a.rootFolderID(r.Context(), currentUser.ID)
+	if err != nil {
+		respondError(w, http.StatusInternalServerError, "resolve root folder")
+		return
+	}
+	respondJSON(w, http.StatusOK, sessionResponse{User: currentUser, RootFolderID: rootID})
 }
 
 func (a *App) handleListUsers(w http.ResponseWriter, r *http.Request) {

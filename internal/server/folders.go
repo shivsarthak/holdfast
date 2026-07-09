@@ -15,6 +15,11 @@ type folderContentsResponse struct {
 	Folder  folder       `json:"folder"`
 	Folders []folder     `json:"folders"`
 	Files   []listedFile `json:"files"`
+	// Ancestors is the chain from the user's root down to this folder's parent
+	// (root first), excluding the folder itself. It lets the client render a
+	// breadcrumb trail on a cold load (e.g. a deep link) without walking the
+	// tree one request at a time.
+	Ancestors []folder `json:"ancestors"`
 }
 
 type listedFile struct {
@@ -62,11 +67,17 @@ func (a *App) handleGetFolder(w http.ResponseWriter, r *http.Request) {
 		respondError(w, http.StatusInternalServerError, "list folder")
 		return
 	}
+	ancestors, err := a.folderAncestors(r.Context(), currentUser.ID, folderID)
+	if err != nil {
+		respondError(w, http.StatusInternalServerError, "list folder")
+		return
+	}
 
 	respondJSON(w, http.StatusOK, folderContentsResponse{
-		Folder:  found,
-		Folders: childFolders,
-		Files:   childFiles,
+		Folder:    found,
+		Folders:   childFolders,
+		Files:     childFiles,
+		Ancestors: ancestors,
 	})
 }
 
@@ -162,6 +173,61 @@ WHERE id = ? AND user_id = ? AND deleted_at IS NULL`,
 		found.ParentID = &parentID.String
 	}
 	return found, err
+}
+
+// rootFolderID returns the id of the user's private root folder (the single
+// folder row with no parent).
+func (a *App) rootFolderID(ctx context.Context, userID string) (string, error) {
+	var id string
+	err := a.db.QueryRowContext(ctx, `
+SELECT id FROM folders
+WHERE user_id = ? AND parent_id IS NULL AND deleted_at IS NULL`,
+		userID,
+	).Scan(&id)
+	return id, err
+}
+
+// folderAncestors returns the ancestor chain of folderID from the root down to
+// its immediate parent (root first), excluding folderID itself. An empty slice
+// means the folder is the root.
+func (a *App) folderAncestors(ctx context.Context, userID, folderID string) ([]folder, error) {
+	rows, err := a.db.QueryContext(ctx, `
+WITH RECURSIVE ancestors(id, user_id, parent_id, name, depth) AS (
+	SELECT id, user_id, parent_id, name, 0
+	FROM folders
+	WHERE id = ? AND user_id = ? AND deleted_at IS NULL
+	UNION ALL
+	SELECT folders.id, folders.user_id, folders.parent_id, folders.name, ancestors.depth + 1
+	FROM folders
+	JOIN ancestors ON folders.id = ancestors.parent_id
+	WHERE folders.user_id = ? AND folders.deleted_at IS NULL
+)
+SELECT id, user_id, parent_id, name
+FROM ancestors
+WHERE depth > 0
+ORDER BY depth DESC`,
+		folderID, userID, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	ancestors := []folder{}
+	for rows.Next() {
+		var ancestor folder
+		var parentID sql.NullString
+		if err := rows.Scan(&ancestor.ID, &ancestor.UserID, &parentID, &ancestor.Name); err != nil {
+			return nil, err
+		}
+		if parentID.Valid {
+			ancestor.ParentID = &parentID.String
+		}
+		ancestors = append(ancestors, ancestor)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return ancestors, nil
 }
 
 func (a *App) listChildFolders(ctx context.Context, userID, parentID string) ([]folder, error) {

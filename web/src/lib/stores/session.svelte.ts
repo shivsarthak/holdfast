@@ -6,6 +6,8 @@ import { ApiError, api, type User } from '$lib/api';
 
 class SessionStore {
 	current = $state<User | null>(null);
+	/** The signed-in user's private root folder id, or null when unauthenticated. */
+	rootFolderId = $state<string | null>(null);
 	/** True until the first /api/session probe resolves. */
 	loading = $state(true);
 
@@ -25,10 +27,12 @@ class SessionStore {
 			// A missing/HTML response (e.g. static preview with no backend) is
 			// treated the same as an unauthenticated session.
 			this.current = result?.user ?? null;
+			this.rootFolderId = result?.root_folder_id ?? null;
 			return this.current;
 		} catch (error) {
 			if (error instanceof ApiError && error.isUnauthorized) {
 				this.current = null;
+				this.rootFolderId = null;
 				return null;
 			}
 			throw error;
@@ -38,8 +42,9 @@ class SessionStore {
 	}
 
 	async login(username: string, password: string): Promise<User> {
-		const { user } = await api.login({ username, password });
+		const { user, root_folder_id } = await api.login({ username, password });
 		this.current = user;
+		this.rootFolderId = root_folder_id;
 		this.loading = false;
 		return user;
 	}
@@ -49,6 +54,7 @@ class SessionStore {
 			await api.logout();
 		} finally {
 			this.current = null;
+			this.rootFolderId = null;
 		}
 	}
 

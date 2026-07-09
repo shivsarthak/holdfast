@@ -114,6 +114,38 @@ Each data surface handles four states with the same vocabulary:
 Mutations (restore, create, remove) report via `toast.success` / `toast.error`;
 transient failures are toasts, load failures are the inline Error state above.
 
+## File browser
+
+The Files dashboard (`(app)/+page.svelte`) is composed from reusable
+`file-browser` components (`$lib/components/app/file-browser/`). **These are the
+default design language for any surface that lists folders/files — reuse them
+rather than hand-rolling rows.**
+
+- **`FolderCard`** — the canonical grid representation of a Folder: a tile with
+  an accent icon chip (`bg-primary/10` + `text-primary` folder glyph), the name,
+  a subtitle, and a hover lift (`-translate-y-px` + `shadow-sm`) with a reveal
+  chevron. Renders an `<a>` when given `href`, otherwise a `<button>` driven by
+  `onclick`. Blue is the **single accent**; folders carry it, files do not.
+- **`FileCard`** — the canonical grid File tile: a 4:3 preview area over a
+  `name` + `type · size` caption. Clicking downloads.
+- **`FileThumbnail`** — the preview area. Requests the backend preview for every
+  file (real raster thumbnail when available — images always, video/PDF with
+  ffmpeg/poppler — otherwise the backend's rendered type-placeholder); only a
+  genuine 404 falls back to the local `fileKind` type icon, so the grid reads as
+  one system rather than a mix.
+- **`FileList`** — the canonical list/table view. Mirrors the **users table**
+  design: `overflow-hidden rounded-md border` container, a `bg-muted/50` header
+  with sortable column buttons (`aria-sort`, chevron indicators), folders grouped
+  first. Sort state (`sortKey`/`sortDir`) is `$bindable` so one control orders
+  both the list and the grid.
+- **`ViewToggle`** — grid/list segmented control (grid default, persisted to
+  `localStorage`). **`NewFolderDialog`** — the create affordance.
+- **`fileKind(contentType)`** — the shared classifier mapping a MIME type to an
+  icon + short label (Image, PDF, Archive, …) and a `previewable` flag.
+
+Tiles animate in with a subtle staggered entrance (`tile-in`, `--i` index),
+disabled under `prefers-reduced-motion`.
+
 ## Auth surfaces
 
 `/login` and `/setup` share one layout so the first two impressions are identical:

@@ -23,7 +23,7 @@ test('bootstrap → login → logout', async ({ page }) => {
 
 	// Bootstrap signs the new Admin in and routes into the app shell.
 	await expect(page).toHaveURL(/\/$/);
-	await expect(page.getByText(`Welcome back, ${ADMIN}`)).toBeVisible();
+	await expect(page.locator('header').getByRole('button', { name: 'New folder' })).toBeVisible();
 
 	// Bootstrap has disappeared: with an Admin now present, /setup bounces to login.
 	await page.goto('/setup');
@@ -34,7 +34,7 @@ test('bootstrap → login → logout', async ({ page }) => {
 	await page.getByLabel('Password').fill(PASSWORD);
 	await page.getByRole('button', { name: 'Sign in' }).click();
 	await expect(page).toHaveURL(/\/$/);
-	await expect(page.getByText(`Welcome back, ${ADMIN}`)).toBeVisible();
+	await expect(page.locator('header').getByRole('button', { name: 'New folder' })).toBeVisible();
 
 	// Log out from the account menu — back to login, authenticated UI cleared.
 	await page.getByRole('button', { name: 'Account menu' }).click();
@@ -121,4 +121,114 @@ test('admin deletes a user from the list', async ({ page }) => {
 	// The confirm dialog closes cleanly — no orphaned overlay left blocking the UI.
 	await expect(page.getByRole('alertdialog')).toHaveCount(0);
 	await expect(page.getByText('Remove user')).toHaveCount(0);
+});
+
+// File-browser happy path (issue #16): create a folder through the UI, browse
+// into it and back out via the breadcrumb, and confirm an uploaded image renders
+// a real thumbnail in the grid. Runs after bootstrap (above) against the shared
+// backend; the Admin's own tree is used as the workspace.
+
+// A minimal but valid 1×1 PNG — decodable in-process by the pure-Go previewer,
+// so a thumbnail is generated without ffmpeg/poppler.
+const PIXEL_PNG_BASE64 =
+	'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+
+test('create a folder, then browse in and back out via breadcrumbs', async ({ page }) => {
+	await signIn(page, ADMIN, PASSWORD);
+
+	// The browser opens at the Admin's root with the create affordance ready.
+	// An empty folder also shows a New-folder CTA in its empty state, so scope
+	// to the header's button to stay unambiguous.
+	const newFolderButton = page.locator('header').getByRole('button', { name: 'New folder' });
+	await expect(newFolderButton).toBeEnabled();
+
+	const folderName = `qa-folder-${Date.now()}`;
+	await newFolderButton.click();
+	const dialog = page.getByRole('dialog');
+	await dialog.getByLabel('Name').fill(folderName);
+	await dialog.getByRole('button', { name: 'Create folder' }).click();
+
+	// The new folder appears in the listing (create-folder works).
+	const folderTile = page.getByRole('button', { name: folderName });
+	await expect(folderTile).toBeVisible();
+
+	// Browsing into it deep-links via ?folder= and shows an empty state.
+	await folderTile.click();
+	await expect(page).toHaveURL(/\?folder=/);
+	await expect(page.getByText('This folder is empty')).toBeVisible();
+
+	// The breadcrumb (in the header) carries the current folder and a link back to
+	// the root; the sidebar also has a "Files" link, so scope to the header.
+	const breadcrumb = page.locator('header');
+	await expect(breadcrumb.getByText(folderName)).toBeVisible();
+	await breadcrumb.getByRole('link', { name: 'Files' }).click();
+	await expect(page).toHaveURL(/\/$/);
+	await expect(page.getByRole('button', { name: folderName })).toBeVisible();
+});
+
+test('renders a real thumbnail for an uploaded image', async ({ page }) => {
+	await signIn(page, ADMIN, PASSWORD);
+
+	// The dashboard needs the root folder id; the session now surfaces it.
+	const sessionRes = await page.request.get('/api/session');
+	expect(sessionRes.ok()).toBeTruthy();
+	const { root_folder_id: rootId } = await sessionRes.json();
+	expect(rootId).toBeTruthy();
+
+	// Seed an image straight through the tus API (there is no upload UI in this
+	// slice) so the grid has a previewable file to render.
+	const png = Buffer.from(PIXEL_PNG_BASE64, 'base64');
+	const fileName = `pixel-${Date.now()}.png`;
+	const metadata =
+		`filename ${Buffer.from(fileName).toString('base64')},` +
+		`filetype ${Buffer.from('image/png').toString('base64')}`;
+
+	const create = await page.request.post(`/api/folders/${rootId}/uploads`, {
+		headers: {
+			'Tus-Resumable': '1.0.0',
+			'Upload-Length': String(png.length),
+			'Upload-Metadata': metadata
+		}
+	});
+	expect(create.status()).toBe(201);
+	const location = create.headers()['location'];
+	expect(location).toBeTruthy();
+
+	const patch = await page.request.patch(location, {
+		headers: {
+			'Tus-Resumable': '1.0.0',
+			'Upload-Offset': '0',
+			'Content-Type': 'application/offset+octet-stream'
+		},
+		data: png
+	});
+	expect([200, 204]).toContain(patch.status());
+
+	// Resolve the new file's id from the listing.
+	const listing = await (await page.request.get(`/api/folders/${rootId}`)).json();
+	const uploaded = listing.files.find((f: { name: string }) => f.name === fileName);
+	expect(uploaded, 'uploaded file present in listing').toBeTruthy();
+
+	// Previews are generated asynchronously and best-effort; wait for it to be ready.
+	await expect
+		.poll(async () => (await page.request.get(`/api/files/${uploaded.id}/preview`)).status(), {
+			timeout: 15_000,
+			intervals: [250, 500, 1000]
+		})
+		.toBe(200);
+
+	// Reload the grid and assert the thumbnail image actually decoded (a real
+	// preview, not the type-icon fallback).
+	await page.goto('/');
+	const thumb = page.getByTestId('file-thumbnail').first();
+	await expect(thumb).toBeVisible();
+	await expect
+		.poll(
+			() =>
+				thumb.evaluate(
+					(img) => (img as HTMLImageElement).complete && (img as HTMLImageElement).naturalWidth > 0
+				),
+			{ timeout: 10_000 }
+		)
+		.toBe(true);
 });

@@ -43,6 +43,14 @@ export interface FolderContents {
 	folder: Folder;
 	folders: Folder[];
 	files: ListedFile[];
+	/** Ancestor chain from the root down to this folder's parent (root first). */
+	ancestors: Folder[];
+}
+
+/** The principal plus their root folder id, from /api/login and /api/session. */
+export interface SessionResponse {
+	user: User;
+	root_folder_id: string;
 }
 
 export interface SearchResults {

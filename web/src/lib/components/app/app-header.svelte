@@ -22,7 +22,7 @@
 	<Separator orientation="vertical" class="mr-1 !h-4" />
 	<Breadcrumb.Root>
 		<Breadcrumb.List>
-			{#each crumbs as crumb, i (crumb.label)}
+			{#each crumbs as crumb, i (i)}
 				<Breadcrumb.Item>
 					{#if i === crumbs.length - 1}
 						<Breadcrumb.Page class="font-heading font-semibold">{crumb.label}</Breadcrumb.Page>
