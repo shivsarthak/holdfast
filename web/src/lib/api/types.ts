@@ -1,0 +1,65 @@
+// Wire types mirroring the Go backend's JSON responses (internal/server/*.go).
+// Field names use snake_case to match the API exactly — do not rename them.
+
+export type Role = 'admin' | 'user';
+
+/** The authenticated principal, as returned by /api/session and /api/login. */
+export interface User {
+	id: string;
+	username: string;
+	role: Role;
+}
+
+/** A user as seen by an Admin managing accounts (includes their root folder). */
+export interface ManagedUser {
+	id: string;
+	username: string;
+	role: Role;
+	root_folder_id: string;
+}
+
+export interface Folder {
+	id: string;
+	user_id: string;
+	parent_id: string | null;
+	name: string;
+}
+
+export interface ListedFile {
+	id: string;
+	folder_id: string;
+	name: string;
+	size_bytes: number;
+	content_type: string;
+}
+
+export interface FolderContents {
+	folder: Folder;
+	folders: Folder[];
+	files: ListedFile[];
+}
+
+export interface SearchResults {
+	query: string;
+	folders: Folder[];
+	files: ListedFile[];
+}
+
+export interface StorageUsage {
+	used_bytes: number;
+}
+
+export type ShareTargetType = 'file' | 'folder';
+
+export interface ShareLink {
+	id: string;
+	target_type: ShareTargetType;
+	target_id: string;
+	url: string;
+	created_at: string;
+}
+
+export interface Credentials {
+	username: string;
+	password: string;
+}

@@ -34,8 +34,11 @@ export default defineConfig(
 		}
 	},
 	{
-		// Override or add rule settings here, such as:
-		// 'svelte/button-has-type': 'error'
-		rules: {}
+		rules: {
+			// The generated shadcn-svelte Button forwards an arbitrary `href`, and nav
+			// items carry dynamic hrefs — neither fits resolve()'s literal-route-id
+			// contract. This rule is opt-in styling, not correctness, so disable it.
+			'svelte/no-navigation-without-resolve': 'off'
+		}
 	}
 );

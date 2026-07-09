@@ -1,6 +1,26 @@
-import { defineConfig } from '@playwright/test';
+import { defineConfig, devices } from '@playwright/test';
 
+const PORT = 4173;
+
+// The harness builds the static SPA and serves it with `vite preview`. Tests run
+// headless (Playwright's default) against the built bundle — no backend required,
+// so the suite is CI-friendly out of the box.
 export default defineConfig({
-	webServer: { command: 'npm run build && npm run preview', port: 4173 },
-	testMatch: '**/*.e2e.{ts,js}'
+	testDir: 'e2e',
+	testMatch: '**/*.e2e.{ts,js}',
+	fullyParallel: true,
+	forbidOnly: !!process.env.CI,
+	retries: process.env.CI ? 2 : 0,
+	reporter: process.env.CI ? [['github'], ['list']] : 'list',
+	use: {
+		baseURL: `http://localhost:${PORT}`,
+		trace: 'on-first-retry'
+	},
+	projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+	webServer: {
+		command: 'npm run build && npm run preview',
+		port: PORT,
+		reuseExistingServer: !process.env.CI,
+		timeout: 120_000
+	}
 });

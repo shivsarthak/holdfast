@@ -1,42 +1,58 @@
-# sv
+# Cloud — web
 
-Everything you need to build a Svelte project, powered by [`sv`](https://github.com/sveltejs/cli).
+The SvelteKit frontend for Cloud: a fast, self-hostable file-storage dashboard.
+Built to static assets and served by the Go backend in production.
 
-## Creating a project
+- **Stack:** SvelteKit (Svelte 5 runes) · shadcn-svelte · Tailwind CSS v4 · Lucide
+- **Design system:** [`docs/DESIGN.md`](./docs/DESIGN.md) · live reference at `/styleguide`
+- **API client:** [`src/lib/api/README.md`](./src/lib/api/README.md)
 
-If you're seeing this, you've probably already done this step. Congrats!
+## Develop
 
-```sh
-# create a new project
-npx sv create my-app
-```
-
-To recreate this project with the same configuration:
-
-```sh
-# recreate this project
-pnpm dlx sv@0.16.2 create --template minimal --types ts --add prettier eslint playwright tailwindcss="plugins:none" sveltekit-adapter="adapter:static" --no-download-check --install pnpm web
-```
-
-## Developing
-
-Once you've created a project and installed dependencies with `npm install` (or `pnpm install` or `yarn`), start a development server:
+Run the Go backend (defaults to `:8080`), then start the dev server — it proxies
+`/api` and `/healthz` to the backend so the session cookie flows same-origin:
 
 ```sh
-npm run dev
-
-# or start the server and open the app in a new browser tab
-npm run dev -- --open
+pnpm install
+pnpm dev                       # http://localhost:5173
+# point at a non-default backend:
+CLOUD_BACKEND_ORIGIN=http://localhost:9000 pnpm dev
 ```
 
-## Building
+First run: visit `/setup` to create the initial Admin, then `/login`.
 
-To create a production version of your app:
+## Build
 
 ```sh
-npm run build
+pnpm build       # static assets in build/
+pnpm preview     # serve the production build
 ```
 
-You can preview the production build with `npm run preview`.
+## Quality gates
 
-> To deploy your app, you may need to install an [adapter](https://svelte.dev/docs/kit/adapters) for your target environment.
+```sh
+pnpm check       # svelte-check (types)
+pnpm lint        # prettier + eslint
+pnpm test:e2e    # Playwright (headless)
+```
+
+## Layout
+
+```
+src/lib/api/             Typed API client
+src/lib/stores/          Session store (runes)
+src/lib/components/ui/    shadcn-svelte components (managed via the CLI)
+src/lib/components/app/   Composed app components (sidebar, header, nav)
+src/routes/(app)/         Authenticated shell + pages
+src/routes/login|setup/   Auth surfaces
+src/routes/styleguide/    Live design-system reference
+e2e/                      Playwright specs (*.e2e.ts)
+```
+
+## Adding shadcn-svelte components
+
+The [shadcn-svelte skill](./.agents/skills/shadcn-svelte) is installed for agents.
+
+```sh
+pnpm dlx shadcn-svelte@latest add <component>
+```

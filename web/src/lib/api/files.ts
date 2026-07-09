@@ -1,0 +1,85 @@
+import { request } from './client';
+import type { FolderContents, ShareLink } from './types';
+
+// Folder + file operations. The file tree is keyed by folder id; a user's root
+// folder id comes from the session bootstrap / login response.
+
+export function getFolder(id: string): Promise<FolderContents> {
+	return request(`/api/folders/${encodeURIComponent(id)}`);
+}
+
+export function createFolder(
+	parentId: string,
+	name: string
+): Promise<{ folder: FolderContents['folder'] }> {
+	return request(`/api/folders/${encodeURIComponent(parentId)}/folders`, {
+		method: 'POST',
+		body: { name }
+	});
+}
+
+export function renameFolder(
+	id: string,
+	name: string
+): Promise<{ folder: FolderContents['folder'] }> {
+	return request(`/api/folders/${encodeURIComponent(id)}`, { method: 'PATCH', body: { name } });
+}
+
+export function deleteFolder(id: string): Promise<void> {
+	return request(`/api/folders/${encodeURIComponent(id)}`, { method: 'DELETE' });
+}
+
+export function renameFile(
+	id: string,
+	name: string
+): Promise<{ file: FolderContents['files'][number] }> {
+	return request(`/api/files/${encodeURIComponent(id)}`, { method: 'PATCH', body: { name } });
+}
+
+export function deleteFile(id: string): Promise<void> {
+	return request(`/api/files/${encodeURIComponent(id)}`, { method: 'DELETE' });
+}
+
+/** Move files/folders into a destination folder. */
+export function moveItems(
+	destinationFolderId: string,
+	items: { file_ids?: string[]; folder_ids?: string[] }
+): Promise<void> {
+	return request(`/api/folders/${encodeURIComponent(destinationFolderId)}/move`, {
+		method: 'POST',
+		body: items
+	});
+}
+
+/** Copy files/folders into a destination folder. */
+export function copyItems(
+	destinationFolderId: string,
+	items: { file_ids?: string[]; folder_ids?: string[] }
+): Promise<void> {
+	return request(`/api/folders/${encodeURIComponent(destinationFolderId)}/copy`, {
+		method: 'POST',
+		body: items
+	});
+}
+
+// Direct URLs for the browser to load (previews/downloads stream binary and
+// carry the session cookie, so they are used as <img src>/anchor hrefs).
+export function filePreviewUrl(id: string): string {
+	return `/api/files/${encodeURIComponent(id)}/preview`;
+}
+
+export function fileDownloadUrl(id: string): string {
+	return `/api/files/${encodeURIComponent(id)}/download`;
+}
+
+export function createFileShareLink(fileId: string): Promise<{ share_link: ShareLink }> {
+	return request(`/api/files/${encodeURIComponent(fileId)}/share-links`, { method: 'POST' });
+}
+
+export function createFolderShareLink(folderId: string): Promise<{ share_link: ShareLink }> {
+	return request(`/api/folders/${encodeURIComponent(folderId)}/share-links`, { method: 'POST' });
+}
+
+export function revokeShareLink(id: string): Promise<void> {
+	return request(`/api/share-links/${encodeURIComponent(id)}`, { method: 'DELETE' });
+}
