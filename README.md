@@ -38,6 +38,13 @@ docker build -t holdfast .
 docker run --name holdfast -p 8080:8080 -v holdfast-data:/data holdfast
 ```
 
+Or with Docker Compose, using the [`compose.yaml`](compose.yaml) at the repository
+root:
+
+```sh
+docker compose up -d
+```
+
 Open <http://localhost:8080> and create the admin account. The named volume persists
 the database, files, trash, and preview cache across container replacements.
 

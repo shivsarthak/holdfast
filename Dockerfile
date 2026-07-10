@@ -18,7 +18,7 @@ RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/holdfas
 
 FROM debian:bookworm-slim
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates ffmpeg poppler-utils \
+    && apt-get install -y --no-install-recommends ca-certificates ffmpeg poppler-utils wget \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --system --gid 10001 holdfast \
     && useradd --system --uid 10001 --gid holdfast --home-dir /data holdfast \

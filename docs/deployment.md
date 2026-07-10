@@ -32,22 +32,16 @@ change `HOLDFAST_PORT`, update the container side of the published port to match
 
 ### Docker Compose
 
-```yaml
-services:
-  holdfast:
-    build: .
-    container_name: holdfast
-    restart: unless-stopped
-    ports:
-      - '8080:8080'
-    volumes:
-      - holdfast-data:/data
-    environment:
-      HOLDFAST_PUBLIC_BASE_URL: https://files.example.com
+A ready-to-use [`compose.yaml`](../compose.yaml) ships at the repository root:
 
-volumes:
-  holdfast-data:
+```sh
+docker compose up -d
 ```
+
+It builds the image, persists state in a named volume, restarts on failure, and
+wires a container healthcheck against `/healthz`. Uncomment
+`HOLDFAST_PUBLIC_BASE_URL` in the file for any deployment reachable beyond
+localhost.
 
 ## Single binary
 
