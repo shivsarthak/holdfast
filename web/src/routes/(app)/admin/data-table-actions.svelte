@@ -35,10 +35,8 @@
 			</Button>
 		{/snippet}
 	</DropdownMenu.Trigger>
-	<DropdownMenu.Content align="end">
+	<DropdownMenu.Content align="end" class="rounded-[11px] shadow-lg">
 		<DropdownMenu.Group>
-			<DropdownMenu.Label>Actions</DropdownMenu.Label>
-			<DropdownMenu.Separator />
 			<DropdownMenu.Item
 				variant="destructive"
 				disabled={isSelf}

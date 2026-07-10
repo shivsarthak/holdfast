@@ -92,7 +92,7 @@
 							<Table.Head
 								colspan={header.colSpan}
 								class={cn(
-									'text-muted-foreground h-[38px] px-3 text-[11px] font-semibold tracking-[.06em] uppercase',
+									'text-muted-foreground h-[34px] px-3 text-[11px] font-semibold tracking-[.06em] uppercase',
 									headClass(header.column)
 								)}
 								aria-sort={header.column.getCanSort()

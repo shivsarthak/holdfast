@@ -42,6 +42,10 @@
 
 	$effect(() => {
 		load();
+		// The "Copied" flash timer dies with the page.
+		return () => {
+			if (copiedTimer) clearTimeout(copiedTimer);
+		};
 	});
 
 	async function copy(link: OwnedShareLink) {
@@ -75,21 +79,24 @@
 
 <svelte:head><title>Shared · Cloud</title></svelte:head>
 
+<!-- Announces the visual Copy → Copied flip to screen readers. -->
+<span class="sr-only" role="status">{copiedId !== null ? 'Link copied to clipboard.' : ''}</span>
+
 <div class="flex flex-1 flex-col gap-4 px-4 py-5 md:px-6">
-	<div class="flex flex-wrap items-center justify-between gap-3">
-		<div class="min-w-0">
-			<h1 class="text-[19px] font-semibold tracking-tight">Shared links</h1>
-			<p class="text-muted-foreground truncate text-[12.5px]">
-				Every public link you've created — revoking one kills access instantly.
+	<div class="flex flex-wrap items-start justify-between gap-3">
+		<div class="flex min-w-0 flex-col gap-0.5">
+			<h1 class="text-[19px] font-semibold">Shared links</h1>
+			<p class="text-muted-foreground text-[13px]">
+				Every public link you've created — revoke one to remove access immediately.
 			</p>
 		</div>
 		{#if links !== null && links.length > 0}
-			<span
-				class="bg-accent text-accent-foreground inline-flex h-[21px] shrink-0 items-center rounded-full px-2 text-[11px] font-semibold"
-				role="status"
+			<Badge
+				variant="secondary"
+				class="text-muted-foreground h-[21px] shrink-0 rounded-full px-2 text-[11px] font-semibold tabular-nums"
 			>
 				{links.length} active
-			</span>
+			</Badge>
 		{/if}
 	</div>
 	{#if loadError}
@@ -123,49 +130,49 @@
 				<Table.Header>
 					<Table.Row class="hover:bg-transparent">
 						<Table.Head
-							class="text-muted-foreground h-10 text-[11px] font-semibold tracking-[.06em] uppercase"
+							class="text-muted-foreground h-[34px] text-[11px] font-semibold tracking-[.06em] uppercase"
 						>
 							Name
 						</Table.Head>
 						<Table.Head
-							class="text-muted-foreground hidden h-10 w-56 text-[11px] font-semibold tracking-[.06em] uppercase lg:table-cell"
+							class="text-muted-foreground hidden h-[34px] w-56 text-[11px] font-semibold tracking-[.06em] uppercase lg:table-cell"
 						>
 							Link
 						</Table.Head>
 						<Table.Head
-							class="text-muted-foreground hidden h-10 w-32 text-[11px] font-semibold tracking-[.06em] uppercase md:table-cell"
+							class="text-muted-foreground hidden h-[34px] w-32 text-[11px] font-semibold tracking-[.06em] uppercase md:table-cell"
 						>
 							Shared
 						</Table.Head>
-						<Table.Head class="h-10 w-0 text-right">
-							<span class="sr-only">Link actions</span>
+						<Table.Head class="h-[34px] w-0 text-right">
+							<span class="sr-only">Actions</span>
 						</Table.Head>
 					</Table.Row>
 				</Table.Header>
 				<Table.Body>
 					{#if links === null}
 						{#each Array(4), i (i)}
-							<Table.Row class="h-[48px]">
+							<Table.Row class="h-[44px]">
 								<Table.Cell>
 									<span class="flex items-center gap-3">
-										<Skeleton class="size-7" />
+										<Skeleton class="size-4" />
 										<Skeleton class="h-4 w-48" />
 									</span>
 								</Table.Cell>
-								<Table.Cell class="hidden lg:table-cell"><Skeleton class="h-4 w-40" /></Table.Cell>
-								<Table.Cell class="hidden md:table-cell"><Skeleton class="h-4 w-20" /></Table.Cell>
+								<Table.Cell class="hidden lg:table-cell"><Skeleton class="h-3 w-40" /></Table.Cell>
+								<Table.Cell class="hidden md:table-cell"><Skeleton class="h-3 w-20" /></Table.Cell>
 								<Table.Cell></Table.Cell>
 							</Table.Row>
 						{/each}
 					{:else}
 						{#each links as link (link.id)}
-							<Table.Row class="h-[48px]">
+							<Table.Row class="h-[44px]">
 								<Table.Cell>
 									<span class="flex items-center gap-3">
 										{#if link.target_type === 'folder'}
-											<FolderIcon class="text-muted-foreground size-[15px] shrink-0" />
+											<FolderIcon class="text-muted-foreground size-4 shrink-0" />
 										{:else}
-											<FileIcon class="text-muted-foreground size-[15px] shrink-0" />
+											<FileIcon class="text-muted-foreground size-4 shrink-0" />
 										{/if}
 										<span class="flex min-w-0 flex-col">
 											<span class="flex items-center gap-2">
@@ -205,33 +212,34 @@
 									</span>
 								</Table.Cell>
 								<Table.Cell
-									class="text-muted-foreground hidden font-mono text-xs md:table-cell"
+									class="text-muted-foreground hidden font-mono text-[11px] md:table-cell"
 									title={formatDateTime(link.created_at)}
 								>
 									{formatDate(link.created_at)}
 								</Table.Cell>
-								<Table.Cell class="text-right whitespace-nowrap">
+								<Table.Cell class="py-1.5 text-right whitespace-nowrap">
 									<span class="inline-flex items-center justify-end gap-1.5">
 										<Button
 											variant="ghost"
-											class="border-input bg-card h-[29px] gap-2 rounded-lg border px-2.5 text-xs font-medium"
+											size="sm"
+											class="border-input bg-card h-[29px] gap-2 rounded-lg border font-medium"
 											aria-label={copiedId === link.id
 												? 'Copied'
 												: `Copy link to ${link.target_name}`}
 											onclick={() => copy(link)}
 										>
 											{#if copiedId === link.id}
-												<CheckIcon class="text-primary size-[15px]" />
+												<CheckIcon data-icon="inline-start" class="text-primary" />
 												Copied
 											{:else}
-												<CopyIcon class="size-[15px]" />
+												<CopyIcon data-icon="inline-start" />
 												Copy
 											{/if}
 										</Button>
 										<Button
 											variant="ghost"
 											size="icon-sm"
-											class="text-muted-foreground size-[29px] rounded-lg"
+											class="border-input bg-card text-muted-foreground size-[29px] rounded-lg border"
 											href={link.url}
 											target="_blank"
 											rel="noopener"
@@ -241,11 +249,12 @@
 										</Button>
 										<Button
 											variant="ghost"
-											class="text-destructive hover:text-destructive h-[29px] rounded-lg px-2.5 text-xs font-medium"
+											size="sm"
+											class="border-input bg-card text-destructive hover:text-destructive h-[29px] gap-2 rounded-lg border font-medium"
 											aria-label={`Revoke link to ${link.target_name}`}
 											onclick={() => (revokeTarget = link)}
 										>
-											<Link2OffIcon class="size-[15px]" />
+											<Link2OffIcon data-icon="inline-start" />
 											Revoke
 										</Button>
 									</span>

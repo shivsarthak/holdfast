@@ -17,6 +17,9 @@
 	let loadError = $state<string | null>(null);
 	let emptyOpen = $state(false);
 	let emptying = $state(false);
+	// Id of the item whose restore is in flight — disables that row's button
+	// and swaps its icon for a spinner so the click visibly took.
+	let restoringId = $state<string | null>(null);
 
 	const itemCount = $derived(contents ? contents.files.length + contents.folders.length : 0);
 	const isEmpty = $derived(contents !== null && itemCount === 0);
@@ -35,22 +38,28 @@
 	});
 
 	async function restoreFile(id: string) {
+		restoringId = id;
 		try {
 			await api.restoreFile(id);
 			toast.success('File restored.');
 			await load();
 		} catch (error) {
 			toast.error(error instanceof Error ? error.message : 'Could not restore file.');
+		} finally {
+			restoringId = null;
 		}
 	}
 
 	async function restoreFolder(id: string) {
+		restoringId = id;
 		try {
 			await api.restoreFolder(id);
 			toast.success('Folder restored.');
 			await load();
 		} catch (error) {
 			toast.error(error instanceof Error ? error.message : 'Could not restore folder.');
+		} finally {
+			restoringId = null;
 		}
 	}
 
@@ -73,8 +82,8 @@
 
 <div class="flex flex-1 flex-col gap-4 px-4 py-5 md:px-6">
 	<!-- Page header row: title left, Empty-trash ghost-danger action right. -->
-	<div class="flex items-center justify-between gap-3">
-		<div class="flex flex-col gap-0.5">
+	<div class="flex flex-wrap items-center justify-between gap-3">
+		<div class="flex min-w-0 flex-col gap-0.5">
 			<h1 class="text-[19px] font-semibold">Trash</h1>
 			<p class="text-muted-foreground text-[13px]">
 				Restore items, or empty the trash to delete them for good.
@@ -82,8 +91,9 @@
 		</div>
 		<AlertDialog.Root bind:open={emptyOpen}>
 			<!-- disabled must live on the Trigger: its child props include a
-			     `disabled` key that would clobber one set on the Button. -->
-			<AlertDialog.Trigger disabled={isEmpty || !!loadError}>
+			     `disabled` key that would clobber one set on the Button.
+			     Disabled while loading too — the confirm copy needs a real count. -->
+			<AlertDialog.Trigger disabled={contents === null || isEmpty || !!loadError}>
 				{#snippet child({ props })}
 					<Button
 						variant="ghost"
@@ -122,32 +132,21 @@
 	{#if loadError}
 		<Empty.Root>
 			<Empty.Header>
-				<Empty.Media variant="icon" class="text-muted-foreground bg-secondary">
-					<Trash2Icon />
-				</Empty.Media>
-				<Empty.Title class="font-semibold">Couldn't load trash</Empty.Title>
-				<Empty.Description class="text-muted-foreground">{loadError}</Empty.Description>
+				<Empty.Media variant="icon"><Trash2Icon /></Empty.Media>
+				<Empty.Title>Couldn't load trash</Empty.Title>
+				<Empty.Description>{loadError}</Empty.Description>
 			</Empty.Header>
 			<Empty.Content>
-				<Button
-					variant="ghost"
-					size="sm"
-					class="border-input bg-card h-8 gap-2 rounded-lg border font-medium"
-					onclick={load}
-				>
-					Retry
-				</Button>
+				<Button variant="outline" onclick={load}>Retry</Button>
 			</Empty.Content>
 		</Empty.Root>
 	{:else if isEmpty}
 		<Empty.Root>
 			<Empty.Header>
-				<Empty.Media variant="icon" class="text-muted-foreground bg-secondary">
-					<Trash2Icon />
-				</Empty.Media>
-				<Empty.Title class="font-semibold">Trash is empty</Empty.Title>
-				<Empty.Description class="text-muted-foreground">
-					Deleted files and folders will appear here.
+				<Empty.Media variant="icon"><Trash2Icon /></Empty.Media>
+				<Empty.Title>Trash is empty</Empty.Title>
+				<Empty.Description>
+					Files and folders you delete land here — restore them or clear them out for good.
 				</Empty.Description>
 			</Empty.Header>
 		</Empty.Root>
@@ -166,22 +165,27 @@
 						>
 							Size
 						</Table.Head>
-						<Table.Head
-							class="text-muted-foreground h-[34px] w-0 text-right text-[11px] font-semibold tracking-[.06em] uppercase"
-						>
-							Actions
+						<Table.Head class="h-[34px] w-0 text-right">
+							<span class="sr-only">Actions</span>
 						</Table.Head>
 					</Table.Row>
 				</Table.Header>
 				<Table.Body>
 					{#if contents === null}
-						{#each Array(3), i (i)}
+						{#each Array(4), i (i)}
 							<Table.Row class="h-[44px]">
-								<Table.Cell><Skeleton class="h-4 w-48" /></Table.Cell>
-								<Table.Cell class="py-1.5 text-right">
+								<Table.Cell>
+									<span class="flex items-center gap-3">
+										<Skeleton class="size-4 shrink-0" />
+										<Skeleton class="h-4 w-48" />
+									</span>
+								</Table.Cell>
+								<Table.Cell class="text-right">
 									<Skeleton class="ml-auto h-3 w-12" />
 								</Table.Cell>
-								<Table.Cell></Table.Cell>
+								<Table.Cell class="py-1.5 text-right">
+									<Skeleton class="ml-auto h-[29px] w-[88px] rounded-lg" />
+								</Table.Cell>
 							</Table.Row>
 						{/each}
 					{:else}
@@ -201,9 +205,15 @@
 										variant="ghost"
 										size="sm"
 										class="border-input bg-card h-[29px] gap-2 rounded-lg border font-medium"
+										aria-label={`Restore ${folder.name}`}
+										disabled={restoringId === folder.id}
 										onclick={() => restoreFolder(folder.id)}
 									>
-										<RotateCcwIcon data-icon="inline-start" />
+										{#if restoringId === folder.id}
+											<Spinner data-icon="inline-start" />
+										{:else}
+											<RotateCcwIcon data-icon="inline-start" />
+										{/if}
 										Restore
 									</Button>
 								</Table.Cell>
@@ -225,9 +235,15 @@
 										variant="ghost"
 										size="sm"
 										class="border-input bg-card h-[29px] gap-2 rounded-lg border font-medium"
+										aria-label={`Restore ${file.name}`}
+										disabled={restoringId === file.id}
 										onclick={() => restoreFile(file.id)}
 									>
-										<RotateCcwIcon data-icon="inline-start" />
+										{#if restoringId === file.id}
+											<Spinner data-icon="inline-start" />
+										{:else}
+											<RotateCcwIcon data-icon="inline-start" />
+										{/if}
 										Restore
 									</Button>
 								</Table.Cell>

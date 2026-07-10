@@ -1,5 +1,6 @@
 import type { ColumnDef, RowData } from '@tanstack/table-core';
-import { renderComponent } from '$lib/components/ui/data-table';
+import { createRawSnippet } from 'svelte';
+import { renderComponent, renderSnippet } from '$lib/components/ui/data-table';
 import type { ManagedUser } from '$lib/api';
 import DataTableSortButton from './data-table-sort-button.svelte';
 import DataTableUsername from './data-table-username.svelte';
@@ -48,18 +49,23 @@ export function createColumns(
 				renderComponent(DataTableTimestamp, { iso: row.original.last_login_at, relative: true }),
 			// Nulls (never signed in) sort as the oldest.
 			sortingFn: (a, b) =>
-				(a.original.last_login_at ?? '').localeCompare(b.original.last_login_at ?? '')
+				(a.original.last_login_at ?? '').localeCompare(b.original.last_login_at ?? ''),
+			// Secondary columns yield first on narrow screens (same pattern as the
+			// Shared page): Created needs lg, Last login needs md.
+			meta: { headClass: 'hidden md:table-cell', cellClass: 'hidden md:table-cell' }
 		},
 		{
 			accessorKey: 'created_at',
 			enableGlobalFilter: false,
 			header: ({ column }) => renderComponent(DataTableSortButton, { column, label: 'Created' }),
-			cell: ({ row }) => renderComponent(DataTableTimestamp, { iso: row.original.created_at })
+			cell: ({ row }) => renderComponent(DataTableTimestamp, { iso: row.original.created_at }),
+			meta: { headClass: 'hidden lg:table-cell', cellClass: 'hidden lg:table-cell' }
 		},
 		{
 			accessorKey: 'used_bytes',
 			enableGlobalFilter: false,
-			header: ({ column }) => renderComponent(DataTableSortButton, { column, label: 'Storage' }),
+			header: ({ column }) =>
+				renderComponent(DataTableSortButton, { column, label: 'Storage', alignRight: true }),
 			cell: ({ row }) => renderComponent(DataTableBytes, { bytes: row.original.used_bytes }),
 			meta: { headClass: 'text-right', cellClass: 'text-right' }
 		},
@@ -67,6 +73,12 @@ export function createColumns(
 			id: 'actions',
 			enableSorting: false,
 			enableHiding: false,
+			// Header is visually empty but still labelled for screen readers, matching
+			// the file list and Shared tables.
+			header: () =>
+				renderSnippet(
+					createRawSnippet(() => ({ render: () => '<span class="sr-only">Actions</span>' }))
+				),
 			cell: ({ row }) => renderComponent(DataTableActions, { user: row.original, onRequestDelete }),
 			meta: { headClass: 'w-0', cellClass: 'text-right' }
 		}

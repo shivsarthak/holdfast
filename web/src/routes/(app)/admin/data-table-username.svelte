@@ -16,10 +16,10 @@
 			{initials}
 		</Avatar.Fallback>
 	</Avatar.Root>
-	<span class="min-w-0 truncate font-medium">{user.username}</span>
+	<span class="min-w-0 truncate font-medium" title={user.username}>{user.username}</span>
 	{#if isYou}
 		<span
-			class="bg-accent text-accent-foreground inline-flex h-[19px] shrink-0 items-center rounded-full px-2 text-[10.5px] font-semibold"
+			class="bg-accent text-accent-foreground inline-flex h-[21px] shrink-0 items-center rounded-full px-2 text-[11px] font-semibold"
 		>
 			You
 		</span>

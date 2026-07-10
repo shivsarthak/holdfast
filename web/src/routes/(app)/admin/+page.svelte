@@ -102,12 +102,18 @@
 <!-- Create-user dialog. Opened from the page-header button below and from the
      empty state; keeping a single page-level Dialog.Root means both entry
      points share the same form state. -->
-<Dialog.Root bind:open={dialogOpen}>
-	<Dialog.Content>
+<Dialog.Root
+	bind:open={dialogOpen}
+	onOpenChange={(open) => {
+		// A stale error from a previous attempt shouldn't greet the next open.
+		if (!open) formError = null;
+	}}
+>
+	<Dialog.Content class="rounded-xl">
 		<form onsubmit={createUser}>
 			<Dialog.Header>
-				<Dialog.Title class="text-[15px] font-bold">Add user</Dialog.Title>
-				<Dialog.Description class="text-[13px]">
+				<Dialog.Title>Add user</Dialog.Title>
+				<Dialog.Description>
 					Create a new account. There is no open registration — only Admins can add users.
 				</Dialog.Description>
 			</Dialog.Header>
@@ -151,7 +157,7 @@
 				{/if}
 			</Field.FieldGroup>
 			<Dialog.Footer>
-				<Button type="submit" disabled={submitting} class="rounded-[9px] font-semibold">
+				<Button type="submit" disabled={submitting || !username.trim() || !password}>
 					{#if submitting}
 						<Spinner data-icon="inline-start" />
 					{/if}
@@ -178,7 +184,7 @@
 	</div>
 
 	{#if loadError}
-		<Empty.Root class="bg-card rounded-[11px] border">
+		<Empty.Root>
 			<Empty.Header>
 				<Empty.Media variant="icon"><UsersIcon /></Empty.Media>
 				<Empty.Title>Couldn't load users</Empty.Title>
@@ -195,7 +201,7 @@
 				<Skeleton class="h-3.5 w-16" />
 			</div>
 			<div class="bg-card overflow-hidden rounded-[11px] border">
-				<div class="flex h-[38px] items-center gap-3 border-b px-3">
+				<div class="flex h-[34px] items-center gap-3 border-b px-3">
 					<Skeleton class="h-3 w-24" />
 					<Skeleton class="ms-auto h-3 w-12" />
 				</div>
@@ -204,8 +210,8 @@
 						<Skeleton class="size-7 rounded-lg" />
 						<Skeleton class="h-4 w-40" />
 						<Skeleton class="ms-auto h-[21px] w-20 rounded-full" />
-						<Skeleton class="h-3.5 w-20" />
-						<Skeleton class="h-3.5 w-20" />
+						<Skeleton class="hidden h-3.5 w-20 md:block" />
+						<Skeleton class="hidden h-3.5 w-20 lg:block" />
 						<Skeleton class="h-3.5 w-14" />
 						<Skeleton class="size-8 rounded-lg" />
 					</div>
@@ -213,7 +219,7 @@
 			</div>
 		</div>
 	{:else if users.length === 0}
-		<Empty.Root class="bg-card rounded-[11px] border">
+		<Empty.Root>
 			<Empty.Header>
 				<Empty.Media variant="icon"><UsersIcon /></Empty.Media>
 				<Empty.Title>No users yet</Empty.Title>
@@ -221,7 +227,7 @@
 				>
 			</Empty.Header>
 			<Empty.Content>
-				<Button class="rounded-[9px] font-semibold" onclick={() => (dialogOpen = true)}>
+				<Button class="h-9 rounded-[9px] font-semibold" onclick={() => (dialogOpen = true)}>
 					<UserPlusIcon data-icon="inline-start" />
 					Add user
 				</Button>
@@ -240,10 +246,10 @@
 >
 	<AlertDialog.Content>
 		<AlertDialog.Header>
-			<AlertDialog.Title class="text-[15px] font-bold">
+			<AlertDialog.Title>
 				Remove {pendingRemoval?.username}?
 			</AlertDialog.Title>
-			<AlertDialog.Description class="text-[13px]">
+			<AlertDialog.Description>
 				This deletes the account and revokes access. This can't be undone.
 			</AlertDialog.Description>
 		</AlertDialog.Header>
