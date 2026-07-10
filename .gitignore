@@ -9,3 +9,4 @@ data/
 # Agent loop runtime logs
 .agent/
 .pycache/
+.pnpm-store/

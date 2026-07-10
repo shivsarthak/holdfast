@@ -36,8 +36,8 @@ overrides.
 
 > **Identity — current state vs. intended.** `layout.css` currently ships the
 > stock shadcn preset: `--primary` is a **blue** accent, `--radius: 0.375rem`
-> (rounded), and `--font-sans` is Inter. The brand identity in
-> [`PRODUCT.md`](./PRODUCT.md) — a disciplined **teal** accent, **square**
+> (rounded), and `--font-sans` is Inter. The deferred brand identity noted in
+> the repo-root [`PRODUCT.md`](../../PRODUCT.md) — a disciplined **teal** accent, **square**
 > corners (`--radius: 0rem`), and self-hosted **Geist** (body) + **Instrument
 > Sans** (headings) — is the intended target but **not yet wired**. Geist and
 > Instrument Sans are installed (`@fontsource-variable/*`) but not imported, and

@@ -1,12 +1,8 @@
 # Cloud
 
-Cloud is a work-in-progress self-hostable file storage service. The current repository
-contains the Go backend API, SQLite persistence, local disk storage mirror, uploads,
-file operations, Trash, Share Links, previews, and Reconcile behavior.
-
-There is no frontend or Docker image in this repo yet. The product direction in
-`CONTEXT.md` and the ADRs still matters: the database is authoritative for the File and
-Folder tree, and the on-disk tree under the data directory is a mirror.
+Cloud is a self-hostable file storage service distributed as a Docker image or a single
+binary. The database is authoritative for the File and Folder tree, and the on-disk tree
+under the data directory is a mirror.
 
 ## What Works Today
 
@@ -28,24 +24,52 @@ Folder tree, and the on-disk tree under the data directory is a mirror.
 
 ## Prerequisites
 
-- Go 1.24 or newer.
-- Optional for richer bare-binary previews:
-  - `ffmpeg` for video previews.
-  - `pdftoppm` from poppler for PDF previews.
+Docker is the recommended distribution and has no host dependencies beyond Docker. To
+build the bare binary from source, install Go 1.24 or newer, Node.js 24, and pnpm 10.
+
+The Docker image includes `ffmpeg` for video Previews and `pdftoppm` from poppler for PDF
+Previews. They are optional when using the bare binary: Cloud detects them on `PATH` and
+degrades to in-process image thumbnails and type icons when they are absent.
 
 SQLite is embedded through the pure-Go `modernc.org/sqlite` driver, so no separate
 SQLite server is required.
 
-## Setup
+## Run With Docker
 
-Download dependencies and run the test suite:
+Build and run the primary full-Preview image:
 
 ```sh
-go mod download
-go test ./...
+docker build -t cloud .
+docker run --name cloud -p 8080:8080 -v cloud-data:/data cloud
 ```
 
-Run the backend:
+Open `http://localhost:8080`. The named volume persists the SQLite database, mirrored
+Files, Upload state, Trash, and cached Previews across container replacements. For a
+public deployment, set the public URL explicitly:
+
+```sh
+docker run --name cloud -p 8080:8080 -v cloud-data:/data \
+  -e CLOUD_PUBLIC_BASE_URL=https://cloud.example.com \
+  cloud
+```
+
+See [configuration and reverse-proxy deployment](docs/configuration.md) for all variables
+and production proxy examples.
+
+## Build And Run The Bare Binary
+
+Build the SvelteKit frontend and compile it into one static Go binary:
+
+```sh
+make build
+./build/cloud
+```
+
+The resulting binary serves the frontend and API standalone. On a machine without
+`ffmpeg` and poppler it still starts normally; image Previews continue to work and other
+formats use type icons.
+
+For backend development without rebuilding the frontend:
 
 ```sh
 go run ./cmd/cloud
@@ -54,11 +78,8 @@ go run ./cmd/cloud
 By default the server listens on `http://localhost:8080` and writes runtime state to
 `./data`.
 
-Build a binary:
-
-```sh
-CGO_ENABLED=0 go build ./...
-```
+Run the Go test suite with `go test ./...` or `make test`. Run the full image smoke test,
+which checks the frontend, `/healthz`, `ffmpeg`, and `pdftoppm`, with `make smoke-docker`.
 
 Use `./...` for repository-wide Go commands from this directory. Do not use `./..`;
 that pattern points at the parent directory (`/Users/shiv/Dev` in this checkout), which
@@ -86,9 +107,9 @@ CLOUD_PUBLIC_BASE_URL=https://cloud.example.com \
 go run ./cmd/cloud
 ```
 
-The app serves plain HTTP. Terminate TLS at a reverse proxy in production and forward
-`X-Forwarded-Proto` and `X-Forwarded-Host`. Session cookies are currently marked
-`Secure`, so browser-based usage should go through HTTPS.
+The app serves plain HTTP. Terminate TLS at a reverse proxy in production, forward
+`X-Forwarded-Proto` and `X-Forwarded-Host`, and set `CLOUD_PUBLIC_BASE_URL` to the URL
+Users open in their browsers. HTTPS public URLs cause session cookies to use `Secure`.
 
 ## Data Layout
 

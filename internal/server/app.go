@@ -132,6 +132,7 @@ func (a *App) routes() {
 	a.mux.Handle("GET /api/files/{id}/download", a.requireAuth(http.HandlerFunc(a.handleDownloadFile)))
 	a.mux.Handle("POST /api/files/{id}/share-links", a.requireAuth(http.HandlerFunc(a.handleCreateFileShareLink)))
 	a.mux.Handle("GET /api/files/{id}/share-links", a.requireAuth(http.HandlerFunc(a.handleListFileShareLinks)))
+	a.mux.Handle("/", embeddedFrontendHandler())
 }
 
 func (a *App) handleHealthz(w http.ResponseWriter, r *http.Request) {
