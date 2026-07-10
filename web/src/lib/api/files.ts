@@ -1,5 +1,5 @@
 import { request } from './client';
-import type { FolderContents, OperationItems, ShareLink } from './types';
+import type { FolderContents, OperationItems, OwnedShareLink, ShareLink } from './types';
 
 // Folder + file operations. The file tree is keyed by folder id; a user's root
 // folder id comes from the session bootstrap / login response.
@@ -72,12 +72,37 @@ export function fileDownloadUrl(id: string): string {
 	return `/api/files/${encodeURIComponent(id)}/download`;
 }
 
-export function createFileShareLink(fileId: string): Promise<{ share_link: ShareLink }> {
-	return request(`/api/files/${encodeURIComponent(fileId)}/share-links`, { method: 'POST' });
+export function createFileShareLink(
+	fileId: string,
+	label = ''
+): Promise<{ share_link: ShareLink }> {
+	return request(`/api/files/${encodeURIComponent(fileId)}/share-links`, {
+		method: 'POST',
+		body: { label }
+	});
 }
 
-export function createFolderShareLink(folderId: string): Promise<{ share_link: ShareLink }> {
-	return request(`/api/folders/${encodeURIComponent(folderId)}/share-links`, { method: 'POST' });
+export function createFolderShareLink(
+	folderId: string,
+	label = ''
+): Promise<{ share_link: ShareLink }> {
+	return request(`/api/folders/${encodeURIComponent(folderId)}/share-links`, {
+		method: 'POST',
+		body: { label }
+	});
+}
+
+export function listFileShareLinks(fileId: string): Promise<{ share_links: ShareLink[] }> {
+	return request(`/api/files/${encodeURIComponent(fileId)}/share-links`);
+}
+
+export function listFolderShareLinks(folderId: string): Promise<{ share_links: ShareLink[] }> {
+	return request(`/api/folders/${encodeURIComponent(folderId)}/share-links`);
+}
+
+/** Every active Share Link the current user owns, newest first. */
+export function listAllShareLinks(): Promise<{ share_links: OwnedShareLink[] }> {
+	return request('/api/share-links');
 }
 
 export function revokeShareLink(id: string): Promise<void> {

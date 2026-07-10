@@ -1,4 +1,5 @@
 import FolderIcon from '@lucide/svelte/icons/folder';
+import Share2Icon from '@lucide/svelte/icons/share-2';
 import Trash2Icon from '@lucide/svelte/icons/trash-2';
 import UsersIcon from '@lucide/svelte/icons/users';
 import type { Icon } from '@lucide/svelte';
@@ -23,6 +24,7 @@ export const navGroups: NavGroup[] = [
 		label: 'Library',
 		items: [
 			{ label: 'Files', href: '/', icon: FolderIcon },
+			{ label: 'Shared', href: '/shared', icon: Share2Icon },
 			{ label: 'Trash', href: '/trash', icon: Trash2Icon }
 		]
 	},

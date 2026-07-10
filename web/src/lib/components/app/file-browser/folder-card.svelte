@@ -5,6 +5,7 @@
 	import ItemMenu from './item-menu.svelte';
 	import { draggingItems } from './dnd';
 	import FolderIcon from '@lucide/svelte/icons/folder';
+	import Share2Icon from '@lucide/svelte/icons/share-2';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 
 	// Canonical grid representation of a Folder across the app: a tactile tile
@@ -22,10 +23,12 @@
 		href,
 		onclick,
 		subtitle = 'Folder',
+		shared = false,
 		index = 0,
 		selected = false,
 		selectionActive = false,
 		onSelectedChange,
+		onShare,
 		onRename,
 		onMove,
 		onDelete,
@@ -38,10 +41,13 @@
 		href?: string;
 		onclick?: () => void;
 		subtitle?: string;
+		/** True when the folder has an active Share Link — shows the shared mark. */
+		shared?: boolean;
 		index?: number;
 		selected?: boolean;
 		selectionActive?: boolean;
 		onSelectedChange?: (selected: boolean) => void;
+		onShare?: () => void;
 		onRename?: () => void;
 		onMove?: () => void;
 		onDelete?: () => void;
@@ -157,12 +163,26 @@
 	{#if href}
 		<a {href} draggable="false" aria-label={folder.name} class={openCls}>
 			<span class="block truncate text-sm font-medium" title={folder.name}>{folder.name}</span>
-			<span class="text-muted-foreground block text-xs">{subtitle}</span>
+			<span class="text-muted-foreground flex items-center gap-1 text-xs">
+				{subtitle}
+				{#if shared}
+					<span aria-hidden="true">·</span>
+					<Share2Icon class="size-3" />
+					<span class="sr-only">Shared</span>
+				{/if}
+			</span>
 		</a>
 	{:else}
 		<button type="button" {onclick} aria-label={folder.name} class={openCls}>
 			<span class="block truncate text-sm font-medium" title={folder.name}>{folder.name}</span>
-			<span class="text-muted-foreground block text-xs">{subtitle}</span>
+			<span class="text-muted-foreground flex items-center gap-1 text-xs">
+				{subtitle}
+				{#if shared}
+					<span aria-hidden="true">·</span>
+					<Share2Icon class="size-3" />
+					<span class="sr-only">Shared</span>
+				{/if}
+			</span>
 		</button>
 	{/if}
 
@@ -170,6 +190,7 @@
 		<span class={cn('relative z-10 shrink-0', revealCls, 'has-[[data-state=open]]:opacity-100')}>
 			<ItemMenu
 				item={{ type: 'folder', folder }}
+				{onShare}
 				onRename={onRename!}
 				onMove={onMove!}
 				onDelete={onDelete!}

@@ -1,0 +1,1 @@
+ALTER TABLE share_links ADD COLUMN label TEXT NOT NULL DEFAULT '';

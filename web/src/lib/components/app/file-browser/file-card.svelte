@@ -6,6 +6,7 @@
 	import { fileKind } from './file-kind';
 	import FileThumbnail from './file-thumbnail.svelte';
 	import { formatBytes } from '$lib/format';
+	import Share2Icon from '@lucide/svelte/icons/share-2';
 
 	// Canonical grid representation of a File: a preview tile (thumbnail or the
 	// backend's rendered type-placeholder) over a name + type · size caption.
@@ -18,10 +19,12 @@
 	// on coarse pointers.
 	let {
 		file,
+		shared = false,
 		index = 0,
 		selected = false,
 		selectionActive = false,
 		onSelectedChange,
+		onShare,
 		onRename,
 		onMove,
 		onCopy,
@@ -31,10 +34,13 @@
 		onDragEndItem
 	}: {
 		file: ListedFile;
+		/** True when the file has an active Share Link — shows the shared mark. */
+		shared?: boolean;
 		index?: number;
 		selected?: boolean;
 		selectionActive?: boolean;
 		onSelectedChange?: (selected: boolean) => void;
+		onShare?: () => void;
 		onRename?: () => void;
 		onMove?: () => void;
 		onCopy?: () => void;
@@ -94,8 +100,13 @@
 			<Icon class="text-muted-foreground mt-0.5 size-4 shrink-0" />
 			<div class="min-w-0 flex-1">
 				<p class="truncate text-sm font-medium" title={file.name}>{file.name}</p>
-				<p class="text-muted-foreground truncate text-xs">
-					{kind.label} · {formatBytes(file.size_bytes)}
+				<p class="text-muted-foreground flex items-center gap-1 text-xs">
+					<span class="truncate">{kind.label} · {formatBytes(file.size_bytes)}</span>
+					{#if shared}
+						<span aria-hidden="true">·</span>
+						<Share2Icon class="size-3 shrink-0" />
+						<span class="sr-only">Shared</span>
+					{/if}
 				</p>
 			</div>
 		</div>
@@ -130,6 +141,7 @@
 		>
 			<ItemMenu
 				item={{ type: 'file', file }}
+				{onShare}
 				onRename={onRename!}
 				onMove={onMove!}
 				{onCopy}

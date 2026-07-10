@@ -1,0 +1,24 @@
+import { request } from './client';
+import type { SharedFileResponse, SharedFolderResponse } from './types';
+
+// Anonymous Share Link access. Possession of the token IS the grant — these
+// endpoints need no session, so the public share page works signed out. The
+// backend answers 404 for unknown/revoked links and 410 when the link is live
+// but its target sits in the Trash; callers branch on ApiError.status.
+
+export function resolveShareLink(
+	token: string
+): Promise<SharedFileResponse | SharedFolderResponse> {
+	return request(`/api/share-links/${encodeURIComponent(token)}`);
+}
+
+export function listSharedFolder(token: string, folderId: string): Promise<SharedFolderResponse> {
+	return request(
+		`/api/share-links/${encodeURIComponent(token)}/folders/${encodeURIComponent(folderId)}`
+	);
+}
+
+/** Direct download URL for a file within a shared file or folder link. */
+export function sharedFileDownloadUrl(token: string, fileId: string): string {
+	return `/api/share-links/${encodeURIComponent(token)}/files/${encodeURIComponent(fileId)}/download`;
+}

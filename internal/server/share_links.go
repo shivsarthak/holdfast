@@ -3,16 +3,23 @@ package server
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
+	"errors"
+	"io"
 	"net/http"
 	"net/url"
 	"path/filepath"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 const (
 	shareTargetFile   = "file"
 	shareTargetFolder = "folder"
+
+	// Labels are a short human note ("For the design team"), not prose.
+	shareLinkLabelMaxChars = 120
 )
 
 type shareLinkRecord struct {
@@ -20,6 +27,8 @@ type shareLinkRecord struct {
 	UserID     string
 	TargetType string
 	TargetID   string
+	Token      string
+	Label      string
 	CreatedAt  string
 }
 
@@ -28,7 +37,26 @@ type shareLinkResponse struct {
 	TargetType string `json:"target_type"`
 	TargetID   string `json:"target_id"`
 	URL        string `json:"url"`
+	Label      string `json:"label"`
 	CreatedAt  string `json:"created_at"`
+}
+
+type createShareLinkRequest struct {
+	Label string `json:"label"`
+}
+
+// A Share Link as seen by its owner on the "Shared" overview: joined with the
+// target so the UI can show what the link points at, and whether the target is
+// currently available (a trashed target keeps the link but answers 410).
+type ownedShareLinkResponse struct {
+	ID              string `json:"id"`
+	TargetType      string `json:"target_type"`
+	TargetID        string `json:"target_id"`
+	URL             string `json:"url"`
+	Label           string `json:"label"`
+	CreatedAt       string `json:"created_at"`
+	TargetName      string `json:"target_name"`
+	TargetAvailable bool   `json:"target_available"`
 }
 
 type sharedFolder struct {
@@ -74,7 +102,21 @@ func (a *App) handleCreateShareLink(w http.ResponseWriter, r *http.Request, targ
 		return
 	}
 
-	link, token, err := a.createShareLink(r.Context(), currentUser.ID, targetType, targetID)
+	// The body is optional — an empty or absent body creates an unlabeled link.
+	var createRequest createShareLinkRequest
+	decoder := json.NewDecoder(r.Body)
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&createRequest); err != nil && !errors.Is(err, io.EOF) {
+		respondError(w, http.StatusBadRequest, "invalid json")
+		return
+	}
+	label := strings.TrimSpace(createRequest.Label)
+	if utf8.RuneCountInString(label) > shareLinkLabelMaxChars {
+		respondError(w, http.StatusBadRequest, "label is too long")
+		return
+	}
+
+	link, token, err := a.createShareLink(r.Context(), currentUser.ID, targetType, targetID, label)
 	if err == sql.ErrNoRows {
 		respondError(w, http.StatusNotFound, targetType+" not found")
 		return
@@ -89,8 +131,103 @@ func (a *App) handleCreateShareLink(w http.ResponseWriter, r *http.Request, targ
 		TargetType: link.TargetType,
 		TargetID:   link.TargetID,
 		URL:        a.shareLinkURL(r, token),
+		Label:      link.Label,
 		CreatedAt:  link.CreatedAt,
 	}})
+}
+
+func (a *App) handleListFileShareLinks(w http.ResponseWriter, r *http.Request) {
+	a.handleListShareLinks(w, r, shareTargetFile, strings.TrimSpace(r.PathValue("id")))
+}
+
+func (a *App) handleListFolderShareLinks(w http.ResponseWriter, r *http.Request) {
+	a.handleListShareLinks(w, r, shareTargetFolder, strings.TrimSpace(r.PathValue("id")))
+}
+
+func (a *App) handleListShareLinks(w http.ResponseWriter, r *http.Request, targetType, targetID string) {
+	currentUser, ok := userFromContext(r.Context())
+	if !ok {
+		respondError(w, http.StatusUnauthorized, "authentication required")
+		return
+	}
+	if targetID == "" {
+		respondError(w, http.StatusNotFound, targetType+" not found")
+		return
+	}
+
+	links, err := a.listShareLinks(r.Context(), currentUser.ID, targetType, targetID)
+	if err == sql.ErrNoRows {
+		respondError(w, http.StatusNotFound, targetType+" not found")
+		return
+	}
+	if err != nil {
+		respondError(w, http.StatusInternalServerError, "list share links")
+		return
+	}
+
+	response := make([]shareLinkResponse, 0, len(links))
+	for _, link := range links {
+		linkURL := ""
+		if link.Token != "" {
+			linkURL = a.shareLinkURL(r, link.Token)
+		}
+		response = append(response, shareLinkResponse{
+			ID:         link.ID,
+			TargetType: link.TargetType,
+			TargetID:   link.TargetID,
+			URL:        linkURL,
+			Label:      link.Label,
+			CreatedAt:  link.CreatedAt,
+		})
+	}
+	respondJSON(w, http.StatusOK, map[string][]shareLinkResponse{"share_links": response})
+}
+
+func (a *App) handleListAllShareLinks(w http.ResponseWriter, r *http.Request) {
+	currentUser, ok := userFromContext(r.Context())
+	if !ok {
+		respondError(w, http.StatusUnauthorized, "authentication required")
+		return
+	}
+
+	rows, err := a.db.QueryContext(r.Context(), `
+SELECT sl.id, sl.target_type, sl.target_id, COALESCE(sl.token, ''), sl.label, sl.created_at,
+	COALESCE(f.name, fo.name, ''),
+	CASE
+		WHEN sl.target_type = 'file' THEN f.id IS NOT NULL AND f.deleted_at IS NULL
+		ELSE fo.id IS NOT NULL AND fo.deleted_at IS NULL
+	END
+FROM share_links sl
+LEFT JOIN files f ON sl.target_type = 'file' AND f.id = sl.target_id AND f.user_id = sl.user_id
+LEFT JOIN folders fo ON sl.target_type = 'folder' AND fo.id = sl.target_id AND fo.user_id = sl.user_id
+WHERE sl.user_id = ? AND sl.revoked_at IS NULL
+ORDER BY sl.created_at DESC, sl.id DESC`,
+		currentUser.ID)
+	if err != nil {
+		respondError(w, http.StatusInternalServerError, "list share links")
+		return
+	}
+	defer rows.Close()
+
+	links := make([]ownedShareLinkResponse, 0)
+	for rows.Next() {
+		var link ownedShareLinkResponse
+		var token string
+		if err := rows.Scan(&link.ID, &link.TargetType, &link.TargetID, &token, &link.Label, &link.CreatedAt,
+			&link.TargetName, &link.TargetAvailable); err != nil {
+			respondError(w, http.StatusInternalServerError, "list share links")
+			return
+		}
+		if token != "" {
+			link.URL = a.shareLinkURL(r, token)
+		}
+		links = append(links, link)
+	}
+	if err := rows.Err(); err != nil {
+		respondError(w, http.StatusInternalServerError, "list share links")
+		return
+	}
+	respondJSON(w, http.StatusOK, map[string][]ownedShareLinkResponse{"share_links": links})
 }
 
 func (a *App) handleRevokeShareLink(w http.ResponseWriter, r *http.Request) {
@@ -284,7 +421,7 @@ func (a *App) handleDownloadSharedFile(w http.ResponseWriter, r *http.Request) {
 	a.serveFileDownload(w, r, file, path)
 }
 
-func (a *App) createShareLink(ctx context.Context, userID, targetType, targetID string) (shareLinkRecord, string, error) {
+func (a *App) createShareLink(ctx context.Context, userID, targetType, targetID, label string) (shareLinkRecord, string, error) {
 	tx, err := a.db.BeginTx(ctx, nil)
 	if err != nil {
 		return shareLinkRecord{}, "", err
@@ -311,12 +448,13 @@ func (a *App) createShareLink(ctx context.Context, userID, targetType, targetID 
 		UserID:     userID,
 		TargetType: targetType,
 		TargetID:   targetID,
+		Label:      label,
 		CreatedAt:  now,
 	}
 	_, err = tx.ExecContext(ctx, `
-INSERT INTO share_links (id, user_id, target_type, target_id, token_hash, created_at)
-VALUES (?, ?, ?, ?, ?, ?)`,
-		link.ID, link.UserID, link.TargetType, link.TargetID, hashSessionToken(token), link.CreatedAt)
+INSERT INTO share_links (id, user_id, target_type, target_id, token, token_hash, label, created_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		link.ID, link.UserID, link.TargetType, link.TargetID, token, hashSessionToken(token), link.Label, link.CreatedAt)
 	if err != nil {
 		return shareLinkRecord{}, "", err
 	}
@@ -324,6 +462,83 @@ VALUES (?, ?, ?, ?, ?, ?)`,
 		return shareLinkRecord{}, "", err
 	}
 	return link, token, nil
+}
+
+func (a *App) listShareLinks(ctx context.Context, userID, targetType, targetID string) ([]shareLinkRecord, error) {
+	tx, err := a.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+
+	switch targetType {
+	case shareTargetFile:
+		if _, err := a.readOwnedFile(ctx, tx, userID, targetID); err != nil {
+			return nil, err
+		}
+	case shareTargetFolder:
+		if _, err := a.readOwnedFolder(ctx, tx, userID, targetID); err != nil {
+			return nil, err
+		}
+	default:
+		return nil, sql.ErrNoRows
+	}
+
+	rows, err := tx.QueryContext(ctx, `
+SELECT id, user_id, target_type, target_id, COALESCE(token, ''), label, created_at
+FROM share_links
+WHERE user_id = ? AND target_type = ? AND target_id = ? AND revoked_at IS NULL
+ORDER BY created_at DESC, id DESC`,
+		userID, targetType, targetID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var links []shareLinkRecord
+	for rows.Next() {
+		var link shareLinkRecord
+		if err := rows.Scan(&link.ID, &link.UserID, &link.TargetType, &link.TargetID, &link.Token, &link.Label, &link.CreatedAt); err != nil {
+			return nil, err
+		}
+		links = append(links, link)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return links, tx.Commit()
+}
+
+// activeShareTargets returns the ids of every file and folder the user has at
+// least one active (non-revoked) Share Link on. Listings use it to badge
+// shared items; the row count is small (one per created link), so fetching
+// all of them beats a dynamic IN clause per folder view.
+func (a *App) activeShareTargets(ctx context.Context, userID string) (map[string]bool, map[string]bool, error) {
+	rows, err := a.db.QueryContext(ctx, `
+SELECT DISTINCT target_type, target_id
+FROM share_links
+WHERE user_id = ? AND revoked_at IS NULL`,
+		userID)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer rows.Close()
+
+	fileIDs := map[string]bool{}
+	folderIDs := map[string]bool{}
+	for rows.Next() {
+		var targetType, targetID string
+		if err := rows.Scan(&targetType, &targetID); err != nil {
+			return nil, nil, err
+		}
+		switch targetType {
+		case shareTargetFile:
+			fileIDs[targetID] = true
+		case shareTargetFolder:
+			folderIDs[targetID] = true
+		}
+	}
+	return fileIDs, folderIDs, rows.Err()
 }
 
 func (a *App) readShareLinkByToken(ctx context.Context, token string) (shareLinkRecord, error) {
@@ -534,7 +749,7 @@ func foldersForShareResponse(folders []folder, rootFolderID string) []sharedFold
 
 func (a *App) shareLinkURL(r *http.Request, token string) string {
 	base := a.ExternalBaseURL(r)
-	base.Path = strings.TrimRight(base.Path, "/") + "/api/share-links/" + url.PathEscape(token)
+	base.Path = strings.TrimRight(base.Path, "/") + "/share/" + url.PathEscape(token)
 	base.RawQuery = ""
 	base.Fragment = ""
 	return base.String()

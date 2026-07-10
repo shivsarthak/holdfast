@@ -45,6 +45,9 @@ export interface FolderContents {
 	files: ListedFile[];
 	/** Ancestor chain from the root down to this folder's parent (root first). */
 	ancestors: Folder[];
+	/** Listed children with at least one active Share Link (direct shares only). */
+	shared_folder_ids: string[];
+	shared_file_ids: string[];
 }
 
 /**
@@ -80,7 +83,50 @@ export interface ShareLink {
 	target_type: ShareTargetType;
 	target_id: string;
 	url: string;
+	/** Optional owner-facing note ("For the design team"); never shown to visitors. */
+	label: string;
 	created_at: string;
+}
+
+/**
+ * A Share Link on the owner's "Shared" overview, joined with its target. A
+ * trashed target keeps its link (`target_available: false`) and works again
+ * if restored before purge.
+ */
+export interface OwnedShareLink extends ShareLink {
+	target_name: string;
+	target_available: boolean;
+}
+
+/** The trimmed link identity embedded in anonymous share responses. */
+export interface SharedLinkSummary {
+	target_type: ShareTargetType;
+	target_id: string;
+}
+
+/**
+ * A folder as exposed through a Share Link. The shared root's `parent_id` is
+ * always null — anonymous visitors can't see above the share boundary.
+ */
+export interface SharedFolder {
+	id: string;
+	parent_id: string | null;
+	name: string;
+}
+
+/** GET /api/share-links/:token for a file-type link. */
+export interface SharedFileResponse {
+	share_link: SharedLinkSummary;
+	file: ListedFile;
+	download_url: string;
+}
+
+/** GET /api/share-links/:token (folder link) and .../folders/:id. */
+export interface SharedFolderResponse {
+	share_link: SharedLinkSummary;
+	folder: SharedFolder;
+	folders: SharedFolder[];
+	files: ListedFile[];
 }
 
 export interface Credentials {

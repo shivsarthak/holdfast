@@ -22,6 +22,7 @@ type shareLinkPayload struct {
 	TargetType string `json:"target_type"`
 	TargetID   string `json:"target_id"`
 	URL        string `json:"url"`
+	Label      string `json:"label"`
 	CreatedAt  string `json:"created_at"`
 }
 
@@ -65,6 +66,7 @@ func TestFileShareLinkAnonymousAccessRenameMoveTrashRestoreAndRevoke(t *testing.
 	if len(token) < 22 {
 		t.Fatalf("Share Link token length = %d, want at least 22 base64url chars for 128 bits", len(token))
 	}
+	apiShareURL := h.URL("/api/share-links/" + url.PathEscape(token))
 	var storedHash string
 	if err := h.DB.QueryRow("SELECT token_hash FROM share_links WHERE id = ?", share.ID).Scan(&storedHash); err != nil {
 		t.Fatalf("query Share Link token hash: %v", err)
@@ -73,16 +75,16 @@ func TestFileShareLinkAnonymousAccessRenameMoveTrashRestoreAndRevoke(t *testing.
 		t.Fatalf("stored token hash = %q, want SHA-256 hex hash rather than plaintext token", storedHash)
 	}
 
-	resolved := resolveSharedFile(t, share.URL)
+	resolved := resolveSharedFile(t, apiShareURL)
 	if resolved.ShareLink.TargetType != "file" || resolved.ShareLink.TargetID != fileID {
 		t.Fatalf("resolved Share Link = %#v, want file target", resolved.ShareLink)
 	}
 	if resolved.File.ID != fileID || resolved.File.Name != "report.txt" {
 		t.Fatalf("resolved file = %#v, want report.txt", resolved.File)
 	}
-	assertAnonymousDownloadBytes(t, share.URL+"/download", body)
+	assertAnonymousDownloadBytes(t, apiShareURL+"/download", body)
 
-	resp := anonymousRequest(t, http.MethodPost, share.URL+"/download", "")
+	resp := anonymousRequest(t, http.MethodPost, apiShareURL+"/download", "")
 	defer resp.Body.Close()
 	if resp.StatusCode == http.StatusOK || resp.StatusCode == http.StatusCreated || resp.StatusCode == http.StatusNoContent {
 		t.Fatalf("anonymous POST through Share Link status = %d, want non-success", resp.StatusCode)
@@ -93,8 +95,8 @@ func TestFileShareLinkAnonymousAccessRenameMoveTrashRestoreAndRevoke(t *testing.
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("rename shared file status = %d, want %d; body %s", resp.StatusCode, http.StatusOK, readBody(t, resp))
 	}
-	assertAnonymousDownloadBytes(t, share.URL+"/download", body)
-	resolved = resolveSharedFile(t, share.URL)
+	assertAnonymousDownloadBytes(t, apiShareURL+"/download", body)
+	resolved = resolveSharedFile(t, apiShareURL)
 	if resolved.File.Name != "renamed.txt" {
 		t.Fatalf("resolved renamed file = %#v, want renamed.txt", resolved.File)
 	}
@@ -105,14 +107,14 @@ func TestFileShareLinkAnonymousAccessRenameMoveTrashRestoreAndRevoke(t *testing.
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("move shared file status = %d, want %d; body %s", resp.StatusCode, http.StatusOK, readBody(t, resp))
 	}
-	assertAnonymousDownloadBytes(t, share.URL+"/download", body)
+	assertAnonymousDownloadBytes(t, apiShareURL+"/download", body)
 
 	resp = deleteWithCookie(t, h, "/api/files/"+fileID, aliceCookie)
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusNoContent {
 		t.Fatalf("trash shared file status = %d, want %d; body %s", resp.StatusCode, http.StatusNoContent, readBody(t, resp))
 	}
-	resp = anonymousRequest(t, http.MethodGet, share.URL, "")
+	resp = anonymousRequest(t, http.MethodGet, apiShareURL, "")
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusGone || !strings.Contains(readBody(t, resp), "unavailable") {
 		t.Fatalf("trashed Share Link status/body = %d, want %d unavailable", resp.StatusCode, http.StatusGone)
@@ -123,14 +125,14 @@ func TestFileShareLinkAnonymousAccessRenameMoveTrashRestoreAndRevoke(t *testing.
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("restore shared file status = %d, want %d; body %s", resp.StatusCode, http.StatusOK, readBody(t, resp))
 	}
-	assertAnonymousDownloadBytes(t, share.URL+"/download", body)
+	assertAnonymousDownloadBytes(t, apiShareURL+"/download", body)
 
 	resp = deleteWithCookie(t, h, "/api/share-links/"+share.ID, aliceCookie)
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusNoContent {
 		t.Fatalf("revoke Share Link status = %d, want %d; body %s", resp.StatusCode, http.StatusNoContent, readBody(t, resp))
 	}
-	resp = anonymousRequest(t, http.MethodGet, share.URL, "")
+	resp = anonymousRequest(t, http.MethodGet, apiShareURL, "")
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusNotFound {
 		t.Fatalf("revoked Share Link resolve status = %d, want %d; body %s", resp.StatusCode, http.StatusNotFound, readBody(t, resp))
@@ -151,7 +153,7 @@ func TestFolderShareLinkAnonymousBrowseDownloadBaseURLAndTrashRestore(t *testing
 	outsideFileID := uploadTestFileThroughPublicBase(t, h, alice.RootFolderID, "outside.txt", "text/plain", []byte("outside bytes"), aliceCookie, "/app")
 
 	share := createShareLink(t, h, "/api/folders/"+docs.ID+"/share-links", aliceCookie)
-	if !strings.HasPrefix(share.URL, "https://cloud.example/app/api/share-links/") {
+	if !strings.HasPrefix(share.URL, "https://cloud.example/app/share/") {
 		t.Fatalf("Share Link URL = %q, want configured public base URL", share.URL)
 	}
 	token := tokenFromShareURL(t, share.URL, "/app")
@@ -226,6 +228,268 @@ func TestFolderShareLinkAnonymousBrowseDownloadBaseURLAndTrashRestore(t *testing
 		t.Fatalf("restored shared folder = %#v, want Reference", listed.Folder)
 	}
 	assertAnonymousDownloadBytes(t, actualShareURL+"/files/"+childFileID+"/download", []byte("child bytes"))
+}
+
+func TestListShareLinksForFileAndFolder(t *testing.T) {
+	h, alice, aliceCookie := setupAlice(t)
+	fileID := uploadTestFile(t, h, alice.RootFolderID, "notes.txt", "text/plain", []byte("notes bytes"), aliceCookie)
+	docs := createTestFolder(t, h, alice.RootFolderID, "Docs", aliceCookie)
+
+	if links := listShareLinks(t, h, "/api/files/"+fileID+"/share-links", aliceCookie); len(links) != 0 {
+		t.Fatalf("initial file Share Links = %#v, want none", links)
+	}
+
+	first := createShareLink(t, h, "/api/files/"+fileID+"/share-links", aliceCookie)
+	second := createShareLink(t, h, "/api/files/"+fileID+"/share-links", aliceCookie)
+	folderShare := createShareLink(t, h, "/api/folders/"+docs.ID+"/share-links", aliceCookie)
+
+	links := listShareLinks(t, h, "/api/files/"+fileID+"/share-links", aliceCookie)
+	if len(links) != 2 {
+		t.Fatalf("file Share Links = %#v, want 2", links)
+	}
+	byID := map[string]shareLinkPayload{}
+	for _, link := range links {
+		byID[link.ID] = link
+	}
+	for _, created := range []shareLinkPayload{first, second} {
+		listed, ok := byID[created.ID]
+		if !ok {
+			t.Fatalf("file Share Links %#v missing created link %q", links, created.ID)
+		}
+		if listed.URL != created.URL || listed.TargetType != "file" || listed.TargetID != fileID {
+			t.Fatalf("listed Share Link = %#v, want %#v", listed, created)
+		}
+	}
+
+	folderLinks := listShareLinks(t, h, "/api/folders/"+docs.ID+"/share-links", aliceCookie)
+	if len(folderLinks) != 1 || folderLinks[0].ID != folderShare.ID || folderLinks[0].URL != folderShare.URL {
+		t.Fatalf("folder Share Links = %#v, want the created folder link", folderLinks)
+	}
+
+	resp := deleteWithCookie(t, h, "/api/share-links/"+first.ID, aliceCookie)
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusNoContent {
+		t.Fatalf("revoke Share Link status = %d, want %d; body %s", resp.StatusCode, http.StatusNoContent, readBody(t, resp))
+	}
+	links = listShareLinks(t, h, "/api/files/"+fileID+"/share-links", aliceCookie)
+	if len(links) != 1 || links[0].ID != second.ID {
+		t.Fatalf("file Share Links after revoke = %#v, want only %q", links, second.ID)
+	}
+
+	resp = requestWithCookie(t, h, http.MethodGet, "/api/files/does-not-exist/share-links", "", aliceCookie)
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("list Share Links for unknown file status = %d, want %d", resp.StatusCode, http.StatusNotFound)
+	}
+
+	resp = requestWithCookie(t, h, http.MethodGet, "/api/files/"+fileID+"/share-links", "", nil)
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("anonymous list Share Links status = %d, want %d", resp.StatusCode, http.StatusUnauthorized)
+	}
+}
+
+type ownedShareLinkPayload struct {
+	ID              string `json:"id"`
+	TargetType      string `json:"target_type"`
+	TargetID        string `json:"target_id"`
+	URL             string `json:"url"`
+	Label           string `json:"label"`
+	CreatedAt       string `json:"created_at"`
+	TargetName      string `json:"target_name"`
+	TargetAvailable bool   `json:"target_available"`
+}
+
+func TestFolderListingFlagsSharedChildren(t *testing.T) {
+	h, alice, aliceCookie := setupAlice(t)
+	docs := createTestFolder(t, h, alice.RootFolderID, "Docs", aliceCookie)
+	plainFolder := createTestFolder(t, h, alice.RootFolderID, "Private", aliceCookie)
+	fileID := uploadTestFile(t, h, alice.RootFolderID, "report.txt", "text/plain", []byte("report bytes"), aliceCookie)
+	plainFileID := uploadTestFile(t, h, alice.RootFolderID, "notes.txt", "text/plain", []byte("notes bytes"), aliceCookie)
+
+	fileShare := createShareLink(t, h, "/api/files/"+fileID+"/share-links", aliceCookie)
+	createShareLink(t, h, "/api/folders/"+docs.ID+"/share-links", aliceCookie)
+
+	listing := getFolderListing(t, h, alice.RootFolderID, aliceCookie)
+	if len(listing.SharedFolderIDs) != 1 || listing.SharedFolderIDs[0] != docs.ID {
+		t.Fatalf("shared_folder_ids = %#v, want [%q]", listing.SharedFolderIDs, docs.ID)
+	}
+	if len(listing.SharedFileIDs) != 1 || listing.SharedFileIDs[0] != fileID {
+		t.Fatalf("shared_file_ids = %#v, want [%q]", listing.SharedFileIDs, fileID)
+	}
+	_ = plainFolder
+	_ = plainFileID
+
+	// Revoking the file's only link clears its flag; the folder keeps its own.
+	resp := deleteWithCookie(t, h, "/api/share-links/"+fileShare.ID, aliceCookie)
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusNoContent {
+		t.Fatalf("revoke Share Link status = %d, want %d", resp.StatusCode, http.StatusNoContent)
+	}
+	listing = getFolderListing(t, h, alice.RootFolderID, aliceCookie)
+	if len(listing.SharedFileIDs) != 0 {
+		t.Fatalf("shared_file_ids after revoke = %#v, want none", listing.SharedFileIDs)
+	}
+	if len(listing.SharedFolderIDs) != 1 {
+		t.Fatalf("shared_folder_ids after revoke = %#v, want the folder link intact", listing.SharedFolderIDs)
+	}
+}
+
+func getFolderListing(t *testing.T, h *testutil.Harness, folderID string, cookie *http.Cookie) struct {
+	SharedFolderIDs []string `json:"shared_folder_ids"`
+	SharedFileIDs   []string `json:"shared_file_ids"`
+} {
+	t.Helper()
+	resp := requestWithCookie(t, h, http.MethodGet, "/api/folders/"+folderID, "", cookie)
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("get folder status = %d, want %d; body %s", resp.StatusCode, http.StatusOK, readBody(t, resp))
+	}
+	var payload struct {
+		SharedFolderIDs []string `json:"shared_folder_ids"`
+		SharedFileIDs   []string `json:"shared_file_ids"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil {
+		t.Fatalf("decode folder listing: %v", err)
+	}
+	return payload
+}
+
+func TestShareLinkLabels(t *testing.T) {
+	h, alice, aliceCookie := setupAlice(t)
+	fileID := uploadTestFile(t, h, alice.RootFolderID, "brief.txt", "text/plain", []byte("brief bytes"), aliceCookie)
+
+	// A labeled link echoes its (trimmed) label back on create and in listings.
+	resp := postJSON(t, h, "/api/files/"+fileID+"/share-links", `{"label":"  For the design team  "}`, aliceCookie)
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("create labeled Share Link status = %d, want %d; body %s", resp.StatusCode, http.StatusCreated, readBody(t, resp))
+	}
+	var created shareLinkCreatePayload
+	if err := json.NewDecoder(resp.Body).Decode(&created); err != nil {
+		t.Fatalf("decode labeled Share Link: %v", err)
+	}
+	if created.ShareLink.Label != "For the design team" {
+		t.Fatalf("created label = %q, want trimmed label", created.ShareLink.Label)
+	}
+
+	// An unlabeled link (empty body object) stays unlabeled.
+	plain := createShareLink(t, h, "/api/files/"+fileID+"/share-links", aliceCookie)
+	if plain.Label != "" {
+		t.Fatalf("unlabeled Share Link label = %q, want empty", plain.Label)
+	}
+
+	links := listShareLinks(t, h, "/api/files/"+fileID+"/share-links", aliceCookie)
+	labels := map[string]string{}
+	for _, link := range links {
+		labels[link.ID] = link.Label
+	}
+	if labels[created.ShareLink.ID] != "For the design team" || labels[plain.ID] != "" {
+		t.Fatalf("listed labels = %#v, want labeled and unlabeled links", labels)
+	}
+
+	owned := listAllShareLinks(t, h, aliceCookie)
+	ownedLabels := map[string]string{}
+	for _, link := range owned {
+		ownedLabels[link.ID] = link.Label
+	}
+	if ownedLabels[created.ShareLink.ID] != "For the design team" {
+		t.Fatalf("owned listing labels = %#v, want the created label", ownedLabels)
+	}
+
+	// Labels are a short note, not prose — over 120 characters is rejected.
+	long := strings.Repeat("x", 121)
+	resp = postJSON(t, h, "/api/files/"+fileID+"/share-links", `{"label":"`+long+`"}`, aliceCookie)
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("overlong label status = %d, want %d; body %s", resp.StatusCode, http.StatusBadRequest, readBody(t, resp))
+	}
+}
+
+func TestListAllShareLinksJoinsTargetsAndTracksAvailability(t *testing.T) {
+	h, alice, aliceCookie := setupAlice(t)
+	fileID := uploadTestFile(t, h, alice.RootFolderID, "report.txt", "text/plain", []byte("report bytes"), aliceCookie)
+	docs := createTestFolder(t, h, alice.RootFolderID, "Docs", aliceCookie)
+
+	fileShare := createShareLink(t, h, "/api/files/"+fileID+"/share-links", aliceCookie)
+	folderShare := createShareLink(t, h, "/api/folders/"+docs.ID+"/share-links", aliceCookie)
+	revoked := createShareLink(t, h, "/api/files/"+fileID+"/share-links", aliceCookie)
+	resp := deleteWithCookie(t, h, "/api/share-links/"+revoked.ID, aliceCookie)
+	resp.Body.Close()
+
+	links := listAllShareLinks(t, h, aliceCookie)
+	if len(links) != 2 {
+		t.Fatalf("owned Share Links = %#v, want 2 (revoked excluded)", links)
+	}
+	byID := map[string]ownedShareLinkPayload{}
+	for _, link := range links {
+		byID[link.ID] = link
+	}
+	fileListed, ok := byID[fileShare.ID]
+	if !ok || fileListed.TargetName != "report.txt" || !fileListed.TargetAvailable ||
+		fileListed.URL != fileShare.URL || fileListed.TargetType != "file" {
+		t.Fatalf("owned file Share Link = %#v, want available report.txt with URL %q", fileListed, fileShare.URL)
+	}
+	folderListed, ok := byID[folderShare.ID]
+	if !ok || folderListed.TargetName != "Docs" || !folderListed.TargetAvailable {
+		t.Fatalf("owned folder Share Link = %#v, want available Docs", folderListed)
+	}
+
+	// Trashing the file keeps its link listed but flips availability.
+	resp = deleteWithCookie(t, h, "/api/files/"+fileID, aliceCookie)
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusNoContent {
+		t.Fatalf("trash shared file status = %d, want %d", resp.StatusCode, http.StatusNoContent)
+	}
+	links = listAllShareLinks(t, h, aliceCookie)
+	byID = map[string]ownedShareLinkPayload{}
+	for _, link := range links {
+		byID[link.ID] = link
+	}
+	if listed := byID[fileShare.ID]; listed.TargetAvailable || listed.TargetName != "report.txt" {
+		t.Fatalf("trashed-target Share Link = %#v, want unavailable report.txt", listed)
+	}
+	if listed := byID[folderShare.ID]; !listed.TargetAvailable {
+		t.Fatalf("folder Share Link = %#v, want still available", listed)
+	}
+
+	resp = requestWithCookie(t, h, http.MethodGet, "/api/share-links", "", nil)
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("anonymous owned Share Links status = %d, want %d", resp.StatusCode, http.StatusUnauthorized)
+	}
+}
+
+func listAllShareLinks(t *testing.T, h *testutil.Harness, cookie *http.Cookie) []ownedShareLinkPayload {
+	t.Helper()
+	resp := requestWithCookie(t, h, http.MethodGet, "/api/share-links", "", cookie)
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("list owned Share Links status = %d, want %d; body %s", resp.StatusCode, http.StatusOK, readBody(t, resp))
+	}
+	var payload struct {
+		ShareLinks []ownedShareLinkPayload `json:"share_links"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil {
+		t.Fatalf("decode owned Share Links response: %v", err)
+	}
+	return payload.ShareLinks
+}
+
+func listShareLinks(t *testing.T, h *testutil.Harness, path string, cookie *http.Cookie) []shareLinkPayload {
+	t.Helper()
+	resp := requestWithCookie(t, h, http.MethodGet, path, "", cookie)
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("list Share Links status = %d, want %d; body %s", resp.StatusCode, http.StatusOK, readBody(t, resp))
+	}
+	var payload struct {
+		ShareLinks []shareLinkPayload `json:"share_links"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil {
+		t.Fatalf("decode Share Links response: %v", err)
+	}
+	return payload.ShareLinks
 }
 
 func createShareLink(t *testing.T, h *testutil.Harness, path string, cookie *http.Cookie) shareLinkPayload {
@@ -341,8 +605,8 @@ func tokenFromShareURL(t *testing.T, rawURL, publicBasePath string) string {
 	if publicBasePath != "" {
 		linkPath = strings.TrimPrefix(linkPath, publicBasePath)
 	}
-	if !strings.HasPrefix(linkPath, "/api/share-links/") {
-		t.Fatalf("Share Link path = %q, want /api/share-links/{token}", parsed.Path)
+	if !strings.HasPrefix(linkPath, "/share/") {
+		t.Fatalf("Share Link path = %q, want /share/{token}", parsed.Path)
 	}
 	token := path.Base(linkPath)
 	if token == "." || token == "/" || token == "" {

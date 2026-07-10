@@ -25,6 +25,9 @@
 	import FolderPickerDialog, {
 		type PickerRequest
 	} from '$lib/components/app/file-browser/folder-picker-dialog.svelte';
+	import ShareDialog, {
+		type ShareTarget
+	} from '$lib/components/app/file-browser/share-dialog.svelte';
 	import { ITEMS_DRAG_TYPE, type DragPayload } from '$lib/components/app/file-browser/dnd';
 	import {
 		api,
@@ -171,9 +174,13 @@
 	function onKeydown(event: KeyboardEvent) {
 		if (event.key !== 'Escape') return;
 		// Open dialogs own Escape; only an on-page selection should be cleared.
-		if (renameTarget || pickerRequest || selectionCount === 0) return;
+		if (renameTarget || pickerRequest || shareTarget || selectionCount === 0) return;
 		clearSelection();
 	}
+
+	// ── Share ────────────────────────────────────────────────────────────────
+
+	let shareTarget = $state<ShareTarget | null>(null);
 
 	// ── Rename ───────────────────────────────────────────────────────────────
 
@@ -485,6 +492,10 @@
 
 	const itemCount = $derived(sortedFolders.length + sortedFiles.length);
 	const isEmpty = $derived(contents !== null && itemCount === 0);
+
+	// Ids with an active Share Link, for the shared mark on tiles and rows.
+	const sharedFolderIds = $derived(new Set(contents?.shared_folder_ids ?? []));
+	const sharedFileIds = $derived(new Set(contents?.shared_file_ids ?? []));
 </script>
 
 <svelte:head><title>Files · Cloud</title></svelte:head>
@@ -651,11 +662,13 @@
 						{#each sortedFolders as folder, i (folder.id)}
 							<FolderCard
 								{folder}
+								shared={sharedFolderIds.has(folder.id)}
 								index={i}
 								onclick={() => open(folder.id)}
 								selected={selectedFolders.has(folder.id)}
 								selectionActive={selectionCount > 0}
 								onSelectedChange={(selected) => toggleFolder(folder.id, selected)}
+								onShare={() => (shareTarget = { type: 'folder', folder })}
 								onRename={() => (renameTarget = { type: 'folder', folder })}
 								onMove={() => requestMove({ type: 'folder', folder })}
 								onDelete={() => requestDelete({ type: 'folder', folder })}
@@ -681,10 +694,12 @@
 						{#each sortedFiles as file, i (file.id)}
 							<FileCard
 								{file}
+								shared={sharedFileIds.has(file.id)}
 								index={i}
 								selected={selectedFiles.has(file.id)}
 								selectionActive={selectionCount > 0}
 								onSelectedChange={(selected) => toggleFile(file.id, selected)}
+								onShare={() => (shareTarget = { type: 'file', file })}
 								onRename={() => (renameTarget = { type: 'file', file })}
 								onMove={() => requestMove({ type: 'file', file })}
 								onCopy={() => requestCopy(file)}
@@ -709,6 +724,8 @@
 			<FileList
 				folders={sortedFolders}
 				files={sortedFiles}
+				sharedFolders={sharedFolderIds}
+				sharedFiles={sharedFileIds}
 				bind:sortKey
 				bind:sortDir
 				onOpenFolder={open}
@@ -717,6 +734,7 @@
 				onToggleFolder={toggleFolder}
 				onToggleFile={toggleFile}
 				onToggleAll={toggleAll}
+				onRequestShare={(item) => (shareTarget = item)}
 				onRequestRename={(item) => (renameTarget = item)}
 				onRequestMove={requestMove}
 				onRequestCopy={requestCopy}
@@ -747,5 +765,6 @@
 	{/if}
 </div>
 
+<ShareDialog bind:target={shareTarget} onchanged={refresh} />
 <RenameDialog bind:target={renameTarget} onrenamed={onRenamed} />
 <FolderPickerDialog bind:request={pickerRequest} ondone={onPickerDone} />

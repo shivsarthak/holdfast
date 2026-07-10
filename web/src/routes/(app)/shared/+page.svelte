@@ -1,0 +1,270 @@
+<script lang="ts">
+	import AppHeader from '$lib/components/app/app-header.svelte';
+	import * as Table from '$lib/components/ui/table';
+	import * as Empty from '$lib/components/ui/empty';
+	import * as AlertDialog from '$lib/components/ui/alert-dialog';
+	import { Badge } from '$lib/components/ui/badge';
+	import { Button } from '$lib/components/ui/button';
+	import { Skeleton } from '$lib/components/ui/skeleton';
+	import { Spinner } from '$lib/components/ui/spinner';
+	import { api, type OwnedShareLink } from '$lib/api';
+	import { formatDate, formatDateTime } from '$lib/format';
+	import { toast } from 'svelte-sonner';
+	import Share2Icon from '@lucide/svelte/icons/share-2';
+	import FileIcon from '@lucide/svelte/icons/file';
+	import FolderIcon from '@lucide/svelte/icons/folder';
+	import CopyIcon from '@lucide/svelte/icons/copy';
+	import CheckIcon from '@lucide/svelte/icons/check';
+	import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
+	import Link2OffIcon from '@lucide/svelte/icons/link-2-off';
+
+	// The owner's overview of everything shared publicly: every active Share
+	// Link, what it points at, and whether that target currently resolves (a
+	// trashed target keeps its link but answers "unavailable" until restored).
+	// This page is the audit surface — copy a link again, check it from the
+	// visitor's side, or revoke it.
+	let links = $state<OwnedShareLink[] | null>(null);
+	let loadError = $state<string | null>(null);
+	let copiedId = $state<string | null>(null);
+	let copiedTimer: ReturnType<typeof setTimeout> | null = null;
+	let revokeTarget = $state<OwnedShareLink | null>(null);
+	let revoking = $state(false);
+
+	const isEmpty = $derived(links !== null && links.length === 0);
+
+	async function load() {
+		try {
+			links = (await api.listAllShareLinks()).share_links;
+			loadError = null;
+		} catch (error) {
+			loadError = error instanceof Error ? error.message : 'Could not load shared items.';
+		}
+	}
+
+	$effect(() => {
+		load();
+	});
+
+	async function copy(link: OwnedShareLink) {
+		try {
+			await navigator.clipboard.writeText(link.url);
+		} catch {
+			toast.error('Couldn’t copy the link to the clipboard.');
+			return;
+		}
+		copiedId = link.id;
+		if (copiedTimer) clearTimeout(copiedTimer);
+		copiedTimer = setTimeout(() => (copiedId = null), 2000);
+	}
+
+	async function revoke() {
+		const link = revokeTarget;
+		if (!link || revoking) return;
+		revoking = true;
+		try {
+			await api.revokeShareLink(link.id);
+			links = (links ?? []).filter((l) => l.id !== link.id);
+			revokeTarget = null;
+			toast.success('Link revoked. It no longer grants access.');
+		} catch (error) {
+			toast.error(error instanceof Error ? error.message : 'Could not revoke this link.');
+		} finally {
+			revoking = false;
+		}
+	}
+</script>
+
+<svelte:head><title>Shared · Cloud</title></svelte:head>
+
+<AppHeader crumbs={[{ label: 'Files', href: '/' }, { label: 'Shared' }]} />
+
+<div class="flex flex-1 flex-col gap-6 p-4 md:p-6">
+	{#if loadError}
+		<Empty.Root>
+			<Empty.Header>
+				<Empty.Media variant="icon"><Share2Icon /></Empty.Media>
+				<Empty.Title>Couldn't load shared items</Empty.Title>
+				<Empty.Description>{loadError}</Empty.Description>
+			</Empty.Header>
+			<Empty.Content>
+				<Button variant="outline" onclick={load}>Retry</Button>
+			</Empty.Content>
+		</Empty.Root>
+	{:else if isEmpty}
+		<Empty.Root>
+			<Empty.Header>
+				<Empty.Media variant="icon"><Share2Icon /></Empty.Media>
+				<Empty.Title>Nothing shared yet</Empty.Title>
+				<Empty.Description>
+					Share a file or folder from its actions menu and every active link will show up here —
+					ready to copy again or revoke.
+				</Empty.Description>
+			</Empty.Header>
+			<Empty.Content>
+				<Button variant="outline" href="/">Browse files</Button>
+			</Empty.Content>
+		</Empty.Root>
+	{:else}
+		{#if links !== null}
+			<p class="text-muted-foreground text-sm" role="status">
+				{links.length} active {links.length === 1 ? 'link' : 'links'} · anyone with a link can view and
+				download
+			</p>
+		{/if}
+		<div class="overflow-hidden rounded-md border">
+			<Table.Root>
+				<Table.Header>
+					<Table.Row class="bg-muted/50 hover:bg-muted/50">
+						<Table.Head>Name</Table.Head>
+						<Table.Head class="hidden w-28 sm:table-cell">Type</Table.Head>
+						<Table.Head class="hidden w-36 md:table-cell">Shared on</Table.Head>
+						<Table.Head class="w-0 text-right"><span class="sr-only">Link actions</span></Table.Head
+						>
+					</Table.Row>
+				</Table.Header>
+				<Table.Body>
+					{#if links === null}
+						{#each Array(4), i (i)}
+							<Table.Row>
+								<Table.Cell>
+									<span class="flex items-center gap-3">
+										<Skeleton class="size-7" />
+										<Skeleton class="h-4 w-48" />
+									</span>
+								</Table.Cell>
+								<Table.Cell class="hidden sm:table-cell"><Skeleton class="h-4 w-12" /></Table.Cell>
+								<Table.Cell class="hidden md:table-cell"><Skeleton class="h-4 w-20" /></Table.Cell>
+								<Table.Cell></Table.Cell>
+							</Table.Row>
+						{/each}
+					{:else}
+						{#each links as link (link.id)}
+							<Table.Row>
+								<Table.Cell>
+									<span class="flex items-center gap-3">
+										{#if link.target_type === 'folder'}
+											<span
+												class="bg-primary/10 text-primary flex size-7 shrink-0 items-center justify-center rounded-md"
+											>
+												<FolderIcon class="size-4" />
+											</span>
+										{:else}
+											<span
+												class="text-muted-foreground flex size-7 shrink-0 items-center justify-center"
+											>
+												<FileIcon class="size-4" />
+											</span>
+										{/if}
+										<span class="flex min-w-0 flex-col">
+											<span class="flex items-center gap-2">
+												{#if link.target_type === 'folder' && link.target_available}
+													<a
+														href={`/?folder=${encodeURIComponent(link.target_id)}`}
+														class="hover:text-primary focus-visible:ring-ring/50 truncate rounded-sm font-medium transition-colors focus-visible:ring-3 focus-visible:outline-none"
+													>
+														{link.target_name}
+													</a>
+												{:else}
+													<span class="truncate font-medium">{link.target_name}</span>
+												{/if}
+												{#if !link.target_available}
+													<Badge variant="outline" class="text-muted-foreground shrink-0">
+														In Trash
+													</Badge>
+												{/if}
+											</span>
+											{#if link.label}
+												<span class="text-muted-foreground truncate text-xs" title={link.label}>
+													{link.label}
+												</span>
+											{/if}
+										</span>
+									</span>
+								</Table.Cell>
+								<Table.Cell class="text-muted-foreground hidden sm:table-cell">
+									{link.target_type === 'folder' ? 'Folder' : 'File'}
+								</Table.Cell>
+								<Table.Cell
+									class="text-muted-foreground hidden md:table-cell"
+									title={formatDateTime(link.created_at)}
+								>
+									{formatDate(link.created_at)}
+								</Table.Cell>
+								<Table.Cell class="text-right whitespace-nowrap">
+									<Button
+										variant="ghost"
+										size="icon-sm"
+										class="text-muted-foreground"
+										aria-label={copiedId === link.id
+											? 'Copied'
+											: `Copy link to ${link.target_name}`}
+										onclick={() => copy(link)}
+									>
+										{#if copiedId === link.id}
+											<CheckIcon class="text-primary" />
+										{:else}
+											<CopyIcon />
+										{/if}
+									</Button>
+									<Button
+										variant="ghost"
+										size="icon-sm"
+										class="text-muted-foreground"
+										href={link.url}
+										target="_blank"
+										rel="noopener"
+										aria-label={`Open share page for ${link.target_name}`}
+									>
+										<ExternalLinkIcon />
+									</Button>
+									<Button
+										variant="ghost"
+										size="icon-sm"
+										class="text-destructive hover:text-destructive"
+										aria-label={`Revoke link to ${link.target_name}`}
+										onclick={() => (revokeTarget = link)}
+									>
+										<Link2OffIcon />
+									</Button>
+								</Table.Cell>
+							</Table.Row>
+						{/each}
+					{/if}
+				</Table.Body>
+			</Table.Root>
+		</div>
+	{/if}
+</div>
+
+<AlertDialog.Root
+	open={revokeTarget !== null}
+	onOpenChange={(next) => {
+		if (!next) revokeTarget = null;
+	}}
+>
+	<AlertDialog.Content>
+		<AlertDialog.Header>
+			<AlertDialog.Title>Revoke this link?</AlertDialog.Title>
+			<AlertDialog.Description>
+				Anyone using this link will immediately lose access to “{revokeTarget?.target_name}”. This
+				can’t be undone — you’d need to share a new link.
+			</AlertDialog.Description>
+		</AlertDialog.Header>
+		<AlertDialog.Footer>
+			<AlertDialog.Cancel disabled={revoking}>Cancel</AlertDialog.Cancel>
+			<AlertDialog.Action
+				variant="destructive"
+				disabled={revoking}
+				onclick={(event) => {
+					event.preventDefault();
+					revoke();
+				}}
+			>
+				{#if revoking}
+					<Spinner data-icon="inline-start" />
+				{/if}
+				Revoke link
+			</AlertDialog.Action>
+		</AlertDialog.Footer>
+	</AlertDialog.Content>
+</AlertDialog.Root>

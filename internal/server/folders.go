@@ -20,6 +20,11 @@ type folderContentsResponse struct {
 	// breadcrumb trail on a cold load (e.g. a deep link) without walking the
 	// tree one request at a time.
 	Ancestors []folder `json:"ancestors"`
+	// The listed children that carry at least one active Share Link, so the
+	// browser can badge them. Only direct shares count — items inside a shared
+	// folder are reachable through its link but aren't flagged themselves.
+	SharedFolderIDs []string `json:"shared_folder_ids"`
+	SharedFileIDs   []string `json:"shared_file_ids"`
 }
 
 type listedFile struct {
@@ -73,11 +78,31 @@ func (a *App) handleGetFolder(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	sharedFileIDs, sharedFolderIDs, err := a.activeShareTargets(r.Context(), currentUser.ID)
+	if err != nil {
+		respondError(w, http.StatusInternalServerError, "list folder")
+		return
+	}
+	sharedFolders := make([]string, 0)
+	for _, child := range childFolders {
+		if sharedFolderIDs[child.ID] {
+			sharedFolders = append(sharedFolders, child.ID)
+		}
+	}
+	sharedFiles := make([]string, 0)
+	for _, child := range childFiles {
+		if sharedFileIDs[child.ID] {
+			sharedFiles = append(sharedFiles, child.ID)
+		}
+	}
+
 	respondJSON(w, http.StatusOK, folderContentsResponse{
-		Folder:    found,
-		Folders:   childFolders,
-		Files:     childFiles,
-		Ancestors: ancestors,
+		Folder:          found,
+		Folders:         childFolders,
+		Files:           childFiles,
+		Ancestors:       ancestors,
+		SharedFolderIDs: sharedFolders,
+		SharedFileIDs:   sharedFiles,
 	})
 }
 

@@ -9,6 +9,7 @@
 	import { formatBytes } from '$lib/format';
 	import { draggingItems } from './dnd';
 	import FolderIcon from '@lucide/svelte/icons/folder';
+	import Share2Icon from '@lucide/svelte/icons/share-2';
 	import ChevronUpIcon from '@lucide/svelte/icons/chevron-up';
 	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
 	import ChevronsUpDownIcon from '@lucide/svelte/icons/chevrons-up-down';
@@ -31,11 +32,14 @@
 		sortKey = $bindable('name'),
 		sortDir = $bindable('asc'),
 		onOpenFolder,
+		sharedFolders,
+		sharedFiles,
 		selectedFolders,
 		selectedFiles,
 		onToggleFolder,
 		onToggleFile,
 		onToggleAll,
+		onRequestShare,
 		onRequestRename,
 		onRequestMove,
 		onRequestCopy,
@@ -51,11 +55,17 @@
 		sortKey?: FileSortKey;
 		sortDir?: SortDir;
 		onOpenFolder: (id: string) => void;
+		/** Ids with an active Share Link — rows get the shared mark. */
+		sharedFolders?: ReadonlySet<string>;
+		sharedFiles?: ReadonlySet<string>;
 		selectedFolders?: ReadonlySet<string>;
 		selectedFiles?: ReadonlySet<string>;
 		onToggleFolder?: (id: string, selected: boolean) => void;
 		onToggleFile?: (id: string, selected: boolean) => void;
 		onToggleAll?: (selected: boolean) => void;
+		onRequestShare?: (
+			item: { type: 'file'; file: ListedFile } | { type: 'folder'; folder: Folder }
+		) => void;
 		onRequestRename?: (
 			item: { type: 'file'; file: ListedFile } | { type: 'folder'; folder: Folder }
 		) => void;
@@ -209,6 +219,10 @@
 							<span class="group-hover:text-primary truncate font-medium transition-colors">
 								{folder.name}
 							</span>
+							{#if sharedFolders?.has(folder.id)}
+								<Share2Icon class="text-muted-foreground size-3.5 shrink-0" />
+								<span class="sr-only">Shared</span>
+							{/if}
 						</button>
 					</Table.Cell>
 					<Table.Cell class="text-muted-foreground">Folder</Table.Cell>
@@ -217,6 +231,9 @@
 						{#if hasMenu}
 							<ItemMenu
 								item={{ type: 'folder', folder }}
+								onShare={onRequestShare
+									? () => onRequestShare({ type: 'folder', folder })
+									: undefined}
 								onRename={() => onRequestRename?.({ type: 'folder', folder })}
 								onMove={() => onRequestMove?.({ type: 'folder', folder })}
 								onDelete={() => onRequestDelete?.({ type: 'folder', folder })}
@@ -257,6 +274,10 @@
 							<span class="group-hover:text-primary truncate font-medium transition-colors">
 								{file.name}
 							</span>
+							{#if sharedFiles?.has(file.id)}
+								<Share2Icon class="text-muted-foreground size-3.5 shrink-0" />
+								<span class="sr-only">Shared</span>
+							{/if}
 						</a>
 					</Table.Cell>
 					<Table.Cell class="text-muted-foreground">{kind.label}</Table.Cell>
@@ -267,6 +288,7 @@
 						{#if hasMenu}
 							<ItemMenu
 								item={{ type: 'file', file }}
+								onShare={onRequestShare ? () => onRequestShare({ type: 'file', file }) : undefined}
 								onRename={() => onRequestRename?.({ type: 'file', file })}
 								onMove={() => onRequestMove?.({ type: 'file', file })}
 								onCopy={onRequestCopy ? () => onRequestCopy(file) : undefined}

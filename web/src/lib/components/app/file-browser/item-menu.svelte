@@ -4,6 +4,7 @@
 	import { Button } from '$lib/components/ui/button';
 	import { api, type Folder, type ListedFile } from '$lib/api';
 	import PencilIcon from '@lucide/svelte/icons/pencil';
+	import Share2Icon from '@lucide/svelte/icons/share-2';
 	import FolderInputIcon from '@lucide/svelte/icons/folder-input';
 	import CopyIcon from '@lucide/svelte/icons/copy';
 	import CopyPlusIcon from '@lucide/svelte/icons/copy-plus';
@@ -18,6 +19,7 @@
 	// Copy is deliberately file-only in the UI; folders move, files also copy.
 	let {
 		item,
+		onShare,
 		onRename,
 		onMove,
 		onCopy,
@@ -26,6 +28,7 @@
 		class: className
 	}: {
 		item: { type: 'file'; file: ListedFile } | { type: 'folder'; folder: Folder };
+		onShare?: () => void;
 		onRename: () => void;
 		onMove: () => void;
 		onCopy?: () => void;
@@ -52,6 +55,15 @@
 		{/snippet}
 	</DropdownMenu.Trigger>
 	<DropdownMenu.Content align="end" class="w-44">
+		{#if onShare}
+			<DropdownMenu.Group>
+				<DropdownMenu.Item onSelect={onShare}>
+					<Share2Icon data-icon="inline-start" />
+					Share…
+				</DropdownMenu.Item>
+			</DropdownMenu.Group>
+			<DropdownMenu.Separator />
+		{/if}
 		<DropdownMenu.Group>
 			<DropdownMenu.Item onSelect={onRename}>
 				<PencilIcon data-icon="inline-start" />
