@@ -54,7 +54,7 @@
 		{#snippet child({ props })}
 			<Button size="sm" disabled={!parentId} {...props}>
 				<FolderPlusIcon data-icon="inline-start" />
-				New folder
+				<span class="sr-only sm:not-sr-only">New folder</span>
 			</Button>
 		{/snippet}
 	</Dialog.Trigger>

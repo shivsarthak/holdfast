@@ -2,6 +2,7 @@
 	import * as Sidebar from '$lib/components/ui/sidebar';
 	import * as Breadcrumb from '$lib/components/ui/breadcrumb';
 	import { Separator } from '$lib/components/ui/separator';
+	import SearchCommand from '$lib/components/app/search-command.svelte';
 	import { draggingItems } from '$lib/components/app/file-browser/dnd';
 	import { cn } from '$lib/utils';
 	import type { Snippet } from 'svelte';
@@ -14,8 +15,9 @@
 	}
 
 	// Sticky top bar for authenticated pages: sidebar toggle, a breadcrumb trail,
-	// and an optional actions slot on the right. The final crumb is the current
-	// page (never a link); earlier crumbs link back up the tree.
+	// and on the right the ⌘K search entry followed by an optional actions slot.
+	// The final crumb is the current page (never a link); earlier crumbs link
+	// back up the tree.
 	//
 	// Pages that support drag-to-move (the file browser) mark ancestor crumbs
 	// with a `dropId` and handle `oncrumbdrop` — dragging items onto a crumb
@@ -53,16 +55,22 @@
 >
 	<Sidebar.Trigger class="-ml-1" />
 	<Separator orientation="vertical" class="mr-1 !h-4" />
-	<Breadcrumb.Root>
-		<Breadcrumb.List>
+	<!-- min-w-0 + nowrap + truncate keep the trail on one line: a long folder
+	     name shortens with an ellipsis instead of wrapping the h-14 header or
+	     pushing the actions off-screen on small viewports. -->
+	<Breadcrumb.Root class="min-w-0">
+		<Breadcrumb.List class="flex-nowrap">
 			{#each crumbs as crumb, i (i)}
-				<Breadcrumb.Item>
+				<Breadcrumb.Item class="min-w-0">
 					{#if i === crumbs.length - 1}
-						<Breadcrumb.Page class="font-heading font-semibold">{crumb.label}</Breadcrumb.Page>
+						<Breadcrumb.Page class="font-heading truncate font-semibold">
+							{crumb.label}
+						</Breadcrumb.Page>
 					{:else if crumb.href}
 						<span
 							role="presentation"
 							class={cn(
+								'min-w-0 truncate',
 								crumb.dropId && '-mx-1.5 -my-1 rounded-md px-1.5 py-1',
 								crumb.dropId && dropCrumbId === crumb.dropId && 'bg-primary/10 text-primary'
 							)}
@@ -79,7 +87,7 @@
 							<Breadcrumb.Link href={crumb.href}>{crumb.label}</Breadcrumb.Link>
 						</span>
 					{:else}
-						<span class="text-muted-foreground">{crumb.label}</span>
+						<span class="text-muted-foreground min-w-0 truncate">{crumb.label}</span>
 					{/if}
 				</Breadcrumb.Item>
 				{#if i < crumbs.length - 1}
@@ -88,9 +96,10 @@
 			{/each}
 		</Breadcrumb.List>
 	</Breadcrumb.Root>
-	{#if actions}
-		<div class="ml-auto flex items-center gap-2">
+	<div class="ml-auto flex shrink-0 items-center gap-2">
+		<SearchCommand />
+		{#if actions}
 			{@render actions()}
-		</div>
-	{/if}
+		{/if}
+	</div>
 </header>
