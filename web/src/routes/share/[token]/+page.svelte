@@ -100,21 +100,21 @@
 
 <svelte:head><title>{title}</title></svelte:head>
 
-<div class="flex min-h-svh flex-col">
-	<header class="border-b">
-		<div class="mx-auto flex w-full max-w-4xl items-center justify-between gap-4 px-4 py-3 md:px-6">
+<div class="bg-background flex min-h-svh flex-col">
+	<header class="bg-card h-[54px] border-b px-4">
+		<div class="mx-auto flex h-full w-full max-w-4xl items-center justify-between gap-4 md:px-2">
 			<a
 				href="/"
-				class="focus-visible:ring-ring/50 flex items-center gap-2 rounded-sm focus-visible:ring-3 focus-visible:outline-none"
+				class="focus-visible:ring-ring/50 flex items-center gap-2.5 rounded-sm focus-visible:ring-3 focus-visible:outline-none"
 			>
 				<span
-					class="bg-primary text-primary-foreground flex size-7 items-center justify-center rounded-md"
+					class="bg-primary text-primary-foreground flex size-[27px] items-center justify-center rounded-lg"
 				>
 					<CloudIcon class="size-4" />
 				</span>
-				<span class="font-heading font-semibold">Cloud</span>
+				<span class="text-[15px] font-bold">Cloud</span>
 			</a>
-			<p class="text-muted-foreground text-sm">Shared with a link</p>
+			<p class="text-muted-foreground font-mono text-[11.5px]">Shared with a link</p>
 		</div>
 	</header>
 
@@ -122,13 +122,13 @@
 		{#if view.kind === 'loading'}
 			<div class="flex flex-col gap-4" aria-busy="true" aria-label="Loading shared content">
 				<Skeleton class="h-5 w-48" />
-				<div class="overflow-hidden rounded-md border">
-					<div class="bg-muted/50 flex items-center gap-3 border-b px-4 py-2.5">
-						<Skeleton class="h-4 w-24" />
-						<Skeleton class="ms-auto h-4 w-14" />
+				<div class="bg-card overflow-hidden rounded-[11px] border">
+					<div class="bg-muted/50 flex h-10 items-center gap-3 border-b px-4">
+						<Skeleton class="h-3.5 w-24" />
+						<Skeleton class="ms-auto h-3.5 w-14" />
 					</div>
 					{#each Array(5), i (i)}
-						<div class="flex items-center gap-3 border-b px-4 py-3 last:border-b-0">
+						<div class="flex h-11 items-center gap-3 border-b px-4 last:border-b-0">
 							<Skeleton class="size-4" />
 							<Skeleton class="h-4 w-52" />
 							<Skeleton class="ms-auto h-4 w-16" />
@@ -142,19 +142,23 @@
 			<div class="flex flex-1 items-center justify-center py-10">
 				<div class="flex w-full max-w-sm flex-col items-center gap-5 text-center">
 					<span
-						class="bg-muted text-muted-foreground flex size-16 items-center justify-center rounded-xl"
+						class="bg-secondary text-muted-foreground flex size-16 items-center justify-center rounded-[11px] border"
 					>
-						<Icon class="size-8" />
+						<Icon class="size-[26px]" />
 					</span>
-					<div class="flex flex-col gap-1">
-						<h1 class="text-lg font-semibold break-words" style="overflow-wrap: anywhere;">
+					<div class="flex flex-col gap-1.5">
+						<h1 class="text-lg font-bold break-words" style="overflow-wrap: anywhere;">
 							{view.file.name}
 						</h1>
-						<p class="text-muted-foreground text-sm">
+						<p class="text-muted-foreground font-mono text-[11.5px]">
 							{kind.label} · {formatBytes(view.file.size_bytes)}
 						</p>
 					</div>
-					<Button href={view.downloadUrl} download size="lg" class="w-full max-w-60">
+					<Button
+						href={view.downloadUrl}
+						download
+						class="bg-primary text-primary-foreground hover:bg-primary/90 h-9 w-full max-w-60 rounded-[9px] font-semibold"
+					>
 						<DownloadIcon data-icon="inline-start" />
 						Download
 					</Button>
@@ -174,9 +178,7 @@
 							{#if inSubfolder}
 								<Breadcrumb.Link href={rootHref}>{view.root.name}</Breadcrumb.Link>
 							{:else}
-								<Breadcrumb.Page class="font-heading font-semibold"
-									>{view.root.name}</Breadcrumb.Page
-								>
+								<Breadcrumb.Page class="font-bold">{view.root.name}</Breadcrumb.Page>
 							{/if}
 						</Breadcrumb.Item>
 						{#if inSubfolder}
@@ -190,7 +192,7 @@
 							{/if}
 							<Breadcrumb.Separator />
 							<Breadcrumb.Item>
-								<Breadcrumb.Page class="font-heading font-semibold">{current.name}</Breadcrumb.Page>
+								<Breadcrumb.Page class="font-bold">{current.name}</Breadcrumb.Page>
 							</Breadcrumb.Item>
 						{/if}
 					</Breadcrumb.List>
@@ -199,23 +201,34 @@
 				{#if itemCount === 0}
 					<Empty.Root>
 						<Empty.Header>
-							<Empty.Media variant="icon"><FolderOpenIcon /></Empty.Media>
-							<Empty.Title>This folder is empty</Empty.Title>
+							<Empty.Media variant="icon" class="text-muted-foreground"
+								><FolderOpenIcon /></Empty.Media
+							>
+							<Empty.Title class="font-sans font-semibold">This folder is empty</Empty.Title>
 							<Empty.Description>There's nothing shared here yet.</Empty.Description>
 						</Empty.Header>
 					</Empty.Root>
 				{:else}
-					<p class="text-muted-foreground text-sm" role="status">
+					<p class="text-muted-foreground font-mono text-[11.5px]" role="status">
 						{itemCount}
 						{itemCount === 1 ? 'item' : 'items'} · view and download only
 					</p>
-					<div class="overflow-hidden rounded-md border">
+					<div class="bg-card overflow-hidden rounded-[11px] border">
 						<Table.Root>
 							<Table.Header>
 								<Table.Row class="bg-muted/50 hover:bg-muted/50">
-									<Table.Head>Name</Table.Head>
-									<Table.Head class="hidden w-32 sm:table-cell">Type</Table.Head>
-									<Table.Head class="w-28 text-right">Size</Table.Head>
+									<Table.Head
+										class="text-muted-foreground text-[11px] font-semibold tracking-[.07em] uppercase"
+										>Name</Table.Head
+									>
+									<Table.Head
+										class="text-muted-foreground hidden w-32 text-[11px] font-semibold tracking-[.07em] uppercase sm:table-cell"
+										>Type</Table.Head
+									>
+									<Table.Head
+										class="text-muted-foreground w-28 text-right text-[11px] font-semibold tracking-[.07em] uppercase"
+										>Size</Table.Head
+									>
 									<Table.Head class="w-0 text-right"
 										><span class="sr-only">Download</span></Table.Head
 									>
@@ -223,14 +236,14 @@
 							</Table.Header>
 							<Table.Body>
 								{#each sortedFolders as folder (folder.id)}
-									<Table.Row>
+									<Table.Row class="h-11">
 										<Table.Cell>
 											<a
 												href={folderHref(folder.id)}
 												class="group focus-visible:ring-ring/50 flex items-center gap-3 rounded-sm focus-visible:ring-3 focus-visible:outline-none"
 											>
 												<span
-													class="bg-primary/10 text-primary flex size-7 shrink-0 items-center justify-center rounded-md"
+													class="text-muted-foreground flex size-7 shrink-0 items-center justify-center"
 												>
 													<FolderIcon class="size-4" />
 												</span>
@@ -241,10 +254,12 @@
 												</span>
 											</a>
 										</Table.Cell>
-										<Table.Cell class="text-muted-foreground hidden sm:table-cell"
+										<Table.Cell class="text-muted-foreground hidden text-[12.5px] sm:table-cell"
 											>Folder</Table.Cell
 										>
-										<Table.Cell class="text-muted-foreground text-right">—</Table.Cell>
+										<Table.Cell class="text-muted-foreground text-right font-mono text-[11.5px]"
+											>—</Table.Cell
+										>
 										<Table.Cell class="text-right"></Table.Cell>
 									</Table.Row>
 								{/each}
@@ -252,7 +267,7 @@
 									{@const kind = fileKind(file.content_type)}
 									{@const Icon = kind.icon}
 									{@const downloadHref = api.sharedFileDownloadUrl(token, file.id)}
-									<Table.Row>
+									<Table.Row class="h-11">
 										<Table.Cell>
 											<a
 												href={downloadHref}
@@ -271,22 +286,23 @@
 												</span>
 											</a>
 										</Table.Cell>
-										<Table.Cell class="text-muted-foreground hidden sm:table-cell"
+										<Table.Cell class="text-muted-foreground hidden text-[12.5px] sm:table-cell"
 											>{kind.label}</Table.Cell
 										>
-										<Table.Cell class="text-muted-foreground text-right text-sm tabular-nums">
+										<Table.Cell class="text-muted-foreground text-right font-mono text-[11.5px]">
 											{formatBytes(file.size_bytes)}
 										</Table.Cell>
 										<Table.Cell class="text-right">
 											<Button
 												variant="ghost"
-												size="icon-sm"
+												size="sm"
 												href={downloadHref}
 												download
-												class="text-muted-foreground"
+												class="border-input bg-card h-[29px] gap-2 rounded-lg border font-medium"
 												aria-label="Download {file.name}"
 											>
-												<DownloadIcon />
+												<DownloadIcon class="size-[15px]" />
+												<span class="hidden md:inline">Download</span>
 											</Button>
 										</Table.Cell>
 									</Table.Row>
@@ -300,8 +316,12 @@
 			<div class="flex flex-1 items-center justify-center">
 				<Empty.Root>
 					<Empty.Header>
-						<Empty.Media variant="icon"><FileQuestionIcon /></Empty.Media>
-						<Empty.Title>This content is no longer available</Empty.Title>
+						<Empty.Media variant="icon" class="text-muted-foreground"
+							><FileQuestionIcon /></Empty.Media
+						>
+						<Empty.Title class="font-sans font-semibold">
+							This content is no longer available
+						</Empty.Title>
 						<Empty.Description>
 							The link is valid, but the owner has removed what it pointed to. If they restore it,
 							this link will work again.
@@ -313,8 +333,8 @@
 			<div class="flex flex-1 items-center justify-center">
 				<Empty.Root>
 					<Empty.Header>
-						<Empty.Media variant="icon"><Link2OffIcon /></Empty.Media>
-						<Empty.Title>This link isn't available</Empty.Title>
+						<Empty.Media variant="icon" class="text-muted-foreground"><Link2OffIcon /></Empty.Media>
+						<Empty.Title class="font-sans font-semibold">This link isn't available</Empty.Title>
 						<Empty.Description>
 							It may have been revoked by its owner, or the address might not be quite right. Ask
 							whoever shared it for a new link.
@@ -326,12 +346,21 @@
 			<div class="flex flex-1 items-center justify-center">
 				<Empty.Root>
 					<Empty.Header>
-						<Empty.Media variant="icon"><CircleAlertIcon /></Empty.Media>
-						<Empty.Title>Couldn't load this link</Empty.Title>
+						<Empty.Media variant="icon" class="text-muted-foreground"
+							><CircleAlertIcon /></Empty.Media
+						>
+						<Empty.Title class="font-sans font-semibold">Couldn't load this link</Empty.Title>
 						<Empty.Description>{view.message}</Empty.Description>
 					</Empty.Header>
 					<Empty.Content>
-						<Button variant="outline" onclick={() => load(token, folderParam)}>Try again</Button>
+						<Button
+							variant="ghost"
+							size="sm"
+							class="border-input bg-card h-8 gap-2 rounded-lg border px-3 font-medium"
+							onclick={() => load(token, folderParam)}
+						>
+							Try again
+						</Button>
 					</Empty.Content>
 				</Empty.Root>
 			</div>

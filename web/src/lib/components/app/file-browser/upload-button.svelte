@@ -21,7 +21,12 @@
 </script>
 
 <input bind:this={input} type="file" multiple class="hidden" {onchange} />
-<Button variant="outline" size="sm" disabled={!folderId} onclick={() => input?.click()}>
-	<UploadIcon data-icon="inline-start" />
+<Button
+	size="sm"
+	class="bg-primary text-primary-foreground hover:bg-primary/90 h-9 gap-2 rounded-[9px] px-3.5 font-semibold"
+	disabled={!folderId}
+	onclick={() => input?.click()}
+>
+	<UploadIcon data-icon="inline-start" class="size-[15px]" />
 	<span class="sr-only sm:not-sr-only">Upload</span>
 </Button>

@@ -54,7 +54,7 @@
 			</Button>
 		{/snippet}
 	</DropdownMenu.Trigger>
-	<DropdownMenu.Content align="end" class="w-44">
+	<DropdownMenu.Content align="end" class="w-44 rounded-[11px] shadow-lg">
 		{#if onShare}
 			<DropdownMenu.Group>
 				<DropdownMenu.Item onSelect={onShare}>

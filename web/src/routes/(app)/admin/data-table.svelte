@@ -61,7 +61,7 @@
 
 <div class="flex w-full flex-col gap-4">
 	<div class="flex items-center justify-between gap-2">
-		<InputGroup.Root class="w-full max-w-xs">
+		<InputGroup.Root class="bg-card w-full max-w-xs rounded-[9px]">
 			<InputGroup.Addon>
 				<SearchIcon />
 			</InputGroup.Addon>
@@ -72,22 +72,29 @@
 				aria-label="Filter users by name or role"
 			/>
 		</InputGroup.Root>
-		<p class="text-muted-foreground text-sm whitespace-nowrap" role="status" aria-live="polite">
+		<p
+			class="text-muted-foreground font-mono text-[11px] whitespace-nowrap"
+			role="status"
+			aria-live="polite"
+		>
 			{rowCount}
 			{rowCount === 1 ? 'user' : 'users'}
 		</p>
 	</div>
 
-	<div class="overflow-hidden rounded-md border">
+	<div class="bg-card overflow-hidden rounded-[11px] border">
 		<Table.Root>
 			<Table.Header>
 				{#each table.getHeaderGroups() as headerGroup (headerGroup.id)}
-					<Table.Row class="bg-muted/50 hover:bg-muted/50">
+					<Table.Row class="hover:bg-transparent">
 						{#each headerGroup.headers as header (header.id)}
 							{@const sorted = header.column.getCanSort() ? header.column.getIsSorted() : false}
 							<Table.Head
 								colspan={header.colSpan}
-								class={headClass(header.column)}
+								class={cn(
+									'text-muted-foreground h-[38px] px-3 text-[11px] font-semibold tracking-[.06em] uppercase',
+									headClass(header.column)
+								)}
 								aria-sort={header.column.getCanSort()
 									? sorted === 'asc'
 										? 'ascending'
@@ -109,9 +116,9 @@
 			</Table.Header>
 			<Table.Body>
 				{#each table.getRowModel().rows as row (row.id)}
-					<Table.Row data-state={row.getIsSelected() && 'selected'}>
+					<Table.Row data-state={row.getIsSelected() && 'selected'} class="h-[44px]">
 						{#each row.getVisibleCells() as cell (cell.id)}
-							<Table.Cell class={cellClass(cell.column)}>
+							<Table.Cell class={cn('px-3', cellClass(cell.column))}>
 								<FlexRender content={cell.column.columnDef.cell} context={cell.getContext()} />
 							</Table.Cell>
 						{/each}

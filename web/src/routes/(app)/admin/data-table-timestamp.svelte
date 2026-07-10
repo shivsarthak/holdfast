@@ -12,4 +12,7 @@
 	const muted = $derived(!iso);
 </script>
 
-<span class={cn('text-sm', muted && 'text-muted-foreground')} {title}>{text}</span>
+<span
+	class={cn('text-muted-foreground font-mono text-[11px]', muted && 'text-muted-foreground/70')}
+	{title}>{text}</span
+>

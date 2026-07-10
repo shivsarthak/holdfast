@@ -48,9 +48,11 @@
 		class="bg-card fixed right-4 bottom-4 z-40 flex w-[min(22rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-xl border shadow-lg"
 		aria-label="File transfers"
 	>
-		<header class="flex items-center gap-2 border-b px-3 py-2.5">
+		<header class="flex items-center gap-2 border-b px-3.5 py-2.5">
 			<div class="min-w-0 flex-1">
-				<p class="truncate text-sm font-medium" role="status" aria-live="polite">{summary}</p>
+				<p class="truncate text-[13px] font-semibold" role="status" aria-live="polite">
+					{summary}
+				</p>
 			</div>
 			{#if finished}
 				<Button

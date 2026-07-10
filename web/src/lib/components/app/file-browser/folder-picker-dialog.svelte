@@ -130,7 +130,7 @@
 </script>
 
 <Dialog.Root {open} {onOpenChange}>
-	<Dialog.Content>
+	<Dialog.Content class="rounded-xl">
 		<Dialog.Header>
 			<Dialog.Title>{request?.op === 'copy' ? 'Copy' : 'Move'} {itemLabel}</Dialog.Title>
 			<Dialog.Description>
@@ -170,7 +170,7 @@
 				{/if}
 			</div>
 
-			<ScrollArea class="h-56 rounded-md border" aria-label="Subfolders">
+			<ScrollArea class="bg-card h-56 rounded-lg border" aria-label="Subfolders">
 				{#if loadError}
 					<Empty.Root class="h-56">
 						<Empty.Header>
@@ -204,10 +204,10 @@
 						{#each contents.folders.filter((f) => !movingFolderIds.has(f.id)) as sub (sub.id)}
 							<button
 								type="button"
-								class="hover:bg-accent/50 focus-visible:bg-accent/50 flex w-full items-center gap-3 border-b px-3 py-2.5 text-left text-sm transition-colors last:border-b-0 focus-visible:outline-none"
+								class="hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:text-accent-foreground flex w-full items-center gap-3 border-b px-3 py-2.5 text-left text-sm transition-colors last:border-b-0 focus-visible:outline-none"
 								onclick={() => (browseId = sub.id)}
 							>
-								<FolderIcon class="text-primary size-4 shrink-0" />
+								<FolderIcon class="text-muted-foreground size-4 shrink-0" />
 								<span class="min-w-0 flex-1 truncate font-medium">{sub.name}</span>
 								<ChevronRightIcon class="text-muted-foreground size-4 shrink-0" />
 							</button>

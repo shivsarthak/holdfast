@@ -4,7 +4,8 @@
 	import { Button } from '$lib/components/ui/button';
 	import { Checkbox } from '$lib/components/ui/checkbox';
 	import ItemMenu from './item-menu.svelte';
-	import { api, type Folder, type ListedFile } from '$lib/api';
+	import ItemContextMenu from './item-context-menu.svelte';
+	import type { Folder, ListedFile } from '$lib/api';
 	import { fileKind } from './file-kind';
 	import { formatBytes } from '$lib/format';
 	import { draggingItems } from './dnd';
@@ -23,15 +24,21 @@
 	// rendered from the pre-sorted arrays; the header buttons drive the shared
 	// sort state (bindable) that the parent uses to order both this and the grid.
 	//
+	// Clicking a folder row opens the folder; clicking a file row opens its
+	// details panel (`onOpenFile`) — downloading is an explicit action in the
+	// kebab or the panel.
+	//
 	// File operations, all opt-in: a leading checkbox column with header
-	// select-all, a per-row actions kebab, rows as drag sources, and folder rows
-	// as drop targets for moving items into them.
+	// select-all (revealed on hover or while a selection is active, like the
+	// grid), a per-row actions kebab, rows as drag sources, and folder rows as
+	// drop targets for moving items into them.
 	let {
 		folders,
 		files,
 		sortKey = $bindable('name'),
 		sortDir = $bindable('asc'),
 		onOpenFolder,
+		onOpenFile,
 		sharedFolders,
 		sharedFiles,
 		selectedFolders,
@@ -55,6 +62,8 @@
 		sortKey?: FileSortKey;
 		sortDir?: SortDir;
 		onOpenFolder: (id: string) => void;
+		/** Open a file's details panel — the row's primary click. */
+		onOpenFile?: (file: ListedFile) => void;
 		/** Ids with an active Share Link — rows get the shared mark. */
 		sharedFolders?: ReadonlySet<string>;
 		sharedFiles?: ReadonlySet<string>;
@@ -102,6 +111,11 @@
 		}
 	}
 
+	// Reveal utility for row checkboxes: hidden until the row is hovered/focused,
+	// pinned while a selection is active, always shown on coarse pointers.
+	const revealCls =
+		'opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:opacity-100';
+
 	// Which folder row a drag currently hovers, for the drop highlight.
 	let dropFolderId = $state<string | null>(null);
 
@@ -137,13 +151,16 @@
 
 {#snippet sortHeader(key: FileSortKey, label: string, alignRight = false)}
 	<Table.Head
-		class={alignRight ? 'w-28 text-right' : undefined}
+		class={cn('h-[34px]', alignRight && 'w-28 text-right')}
 		aria-sort={sortKey === key ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}
 	>
 		<Button
 			variant="ghost"
 			size="sm"
-			class={cn(!alignRight && '-ms-2.5')}
+			class={cn(
+				'text-muted-foreground hover:text-foreground h-7 text-[11px] font-semibold tracking-[.06em] uppercase',
+				!alignRight && '-ms-2.5'
+			)}
 			onclick={() => toggleSort(key)}
 		>
 			{label}
@@ -158,146 +175,201 @@
 	</Table.Head>
 {/snippet}
 
-<div class="overflow-hidden rounded-md border">
+<div class="bg-card overflow-hidden rounded-[11px] border">
 	<Table.Root>
 		<Table.Header>
-			<Table.Row class="bg-muted/50 hover:bg-muted/50">
+			<Table.Row class="hover:bg-transparent">
 				{#if selectable}
-					<Table.Head class="w-10">
-						<Checkbox
-							checked={allSelected}
-							indeterminate={selectedCount > 0 && !allSelected}
-							onCheckedChange={(checked) => onToggleAll?.(checked === true)}
-							aria-label={allSelected ? 'Clear selection' : 'Select all items'}
-						/>
+					<Table.Head class="group h-[34px] w-10">
+						<span class={cn('flex', revealCls, selectedCount > 0 && 'opacity-100')}>
+							<Checkbox
+								checked={allSelected}
+								indeterminate={selectedCount > 0 && !allSelected}
+								onCheckedChange={(checked) => onToggleAll?.(checked === true)}
+								aria-label={allSelected ? 'Clear selection' : 'Select all items'}
+							/>
+						</span>
 					</Table.Head>
 				{/if}
 				{@render sortHeader('name', 'Name')}
-				<Table.Head class="w-32">Type</Table.Head>
+				<Table.Head
+					class="text-muted-foreground h-[34px] w-32 text-[11px] font-semibold tracking-[.06em] uppercase"
+				>
+					Type
+				</Table.Head>
 				{@render sortHeader('size', 'Size', true)}
-				<Table.Head class="w-0 text-right"><span class="sr-only">Actions</span></Table.Head>
+				<Table.Head class="h-[34px] w-0 text-right"><span class="sr-only">Actions</span></Table.Head
+				>
 			</Table.Row>
 		</Table.Header>
 		<Table.Body>
 			{#each folders as folder (folder.id)}
 				{@const selected = selectedFolders?.has(folder.id) ?? false}
-				<Table.Row
-					draggable={onDragStartItem ? true : undefined}
-					ondragstart={(event: DragEvent) => onDragStartItem?.(event, { type: 'folder', folder })}
-					ondragend={onDragEndItem}
-					ondragenter={(event: DragEvent) => rowDragEnter(event, folder.id)}
-					ondragover={(event: DragEvent) => rowDragOver(event, folder.id)}
-					ondragleave={(event: DragEvent) => rowDragLeave(event, folder.id)}
-					ondrop={(event: DragEvent) => rowDrop(event, folder.id)}
-					class={cn(
-						dropFolderId === folder.id
-							? 'bg-primary/10'
-							: selected && 'bg-primary/5 hover:bg-primary/5'
-					)}
+				<ItemContextMenu
+					item={{ type: 'folder', folder }}
+					onOpen={() => onOpenFolder(folder.id)}
+					onShare={onRequestShare ? () => onRequestShare({ type: 'folder', folder }) : undefined}
+					onRename={onRequestRename ? () => onRequestRename({ type: 'folder', folder }) : undefined}
+					onMove={onRequestMove ? () => onRequestMove({ type: 'folder', folder }) : undefined}
+					onDelete={onRequestDelete ? () => onRequestDelete({ type: 'folder', folder }) : undefined}
 				>
-					{#if selectable}
-						<Table.Cell>
-							<Checkbox
-								checked={selected}
-								onCheckedChange={(checked) => onToggleFolder?.(folder.id, checked === true)}
-								aria-label="Select {folder.name}"
-							/>
-						</Table.Cell>
-					{/if}
-					<Table.Cell>
-						<button
-							type="button"
-							draggable="false"
-							onclick={() => onOpenFolder(folder.id)}
-							class="group focus-visible:ring-ring/50 flex items-center gap-3 rounded-sm text-left focus-visible:ring-3 focus-visible:outline-none"
+					{#snippet children(ctxProps)}
+						<Table.Row
+							{...ctxProps}
+							draggable={onDragStartItem ? true : undefined}
+							ondragstart={(event: DragEvent) =>
+								onDragStartItem?.(event, { type: 'folder', folder })}
+							ondragend={onDragEndItem}
+							ondragenter={(event: DragEvent) => rowDragEnter(event, folder.id)}
+							ondragover={(event: DragEvent) => rowDragOver(event, folder.id)}
+							ondragleave={(event: DragEvent) => rowDragLeave(event, folder.id)}
+							ondrop={(event: DragEvent) => rowDrop(event, folder.id)}
+							class={cn(
+								'group h-[41px]',
+								dropFolderId === folder.id
+									? 'bg-primary/10'
+									: selected && 'bg-accent hover:bg-accent'
+							)}
 						>
-							<span
-								class="bg-primary/10 text-primary flex size-7 shrink-0 items-center justify-center rounded-md"
-							>
-								<FolderIcon class="size-4" />
-							</span>
-							<span class="group-hover:text-primary truncate font-medium transition-colors">
-								{folder.name}
-							</span>
-							{#if sharedFolders?.has(folder.id)}
-								<Share2Icon class="text-muted-foreground size-3.5 shrink-0" />
-								<span class="sr-only">Shared</span>
+							{#if selectable}
+								<Table.Cell class="py-0">
+									<span
+										class={cn('flex', revealCls, (selected || selectedCount > 0) && 'opacity-100')}
+									>
+										<Checkbox
+											checked={selected}
+											onCheckedChange={(checked) => onToggleFolder?.(folder.id, checked === true)}
+											aria-label="Select {folder.name}"
+										/>
+									</span>
+								</Table.Cell>
 							{/if}
-						</button>
-					</Table.Cell>
-					<Table.Cell class="text-muted-foreground">Folder</Table.Cell>
-					<Table.Cell class="text-muted-foreground text-right">—</Table.Cell>
-					<Table.Cell class="text-right">
-						{#if hasMenu}
-							<ItemMenu
-								item={{ type: 'folder', folder }}
-								onShare={onRequestShare
-									? () => onRequestShare({ type: 'folder', folder })
-									: undefined}
-								onRename={() => onRequestRename?.({ type: 'folder', folder })}
-								onMove={() => onRequestMove?.({ type: 'folder', folder })}
-								onDelete={() => onRequestDelete?.({ type: 'folder', folder })}
-							/>
-						{/if}
-					</Table.Cell>
-				</Table.Row>
+							<Table.Cell>
+								<button
+									type="button"
+									draggable="false"
+									onclick={() => onOpenFolder(folder.id)}
+									class="focus-visible:ring-ring/50 flex w-full items-center gap-3 rounded-sm text-left focus-visible:ring-3 focus-visible:outline-none"
+								>
+									<span
+										class={cn(
+											'flex size-7 shrink-0 items-center justify-center',
+											selected ? 'text-accent-foreground' : 'text-muted-foreground'
+										)}
+									>
+										<FolderIcon class="size-4" />
+									</span>
+									<span class="hover:text-primary truncate font-medium transition-colors">
+										{folder.name}
+									</span>
+									{#if sharedFolders?.has(folder.id)}
+										<Share2Icon class="text-muted-foreground size-3.5 shrink-0" />
+										<span class="sr-only">Shared</span>
+									{/if}
+								</button>
+							</Table.Cell>
+							<Table.Cell class="text-muted-foreground py-0">Folder</Table.Cell>
+							<Table.Cell class="text-muted-foreground py-0 text-right font-mono text-[11px]"
+								>—</Table.Cell
+							>
+							<Table.Cell class="py-0 text-right">
+								{#if hasMenu}
+									<ItemMenu
+										item={{ type: 'folder', folder }}
+										onShare={onRequestShare
+											? () => onRequestShare({ type: 'folder', folder })
+											: undefined}
+										onRename={() => onRequestRename?.({ type: 'folder', folder })}
+										onMove={() => onRequestMove?.({ type: 'folder', folder })}
+										onDelete={() => onRequestDelete?.({ type: 'folder', folder })}
+									/>
+								{/if}
+							</Table.Cell>
+						</Table.Row>
+					{/snippet}
+				</ItemContextMenu>
 			{/each}
 			{#each files as file (file.id)}
 				{@const kind = fileKind(file.content_type)}
 				{@const Icon = kind.icon}
 				{@const selected = selectedFiles?.has(file.id) ?? false}
-				<Table.Row
-					draggable={onDragStartItem ? true : undefined}
-					ondragstart={(event: DragEvent) => onDragStartItem?.(event, { type: 'file', file })}
-					ondragend={onDragEndItem}
-					class={cn(selected && 'bg-primary/5 hover:bg-primary/5')}
+				<ItemContextMenu
+					item={{ type: 'file', file }}
+					onOpen={onOpenFile ? () => onOpenFile(file) : undefined}
+					onShare={onRequestShare ? () => onRequestShare({ type: 'file', file }) : undefined}
+					onRename={onRequestRename ? () => onRequestRename({ type: 'file', file }) : undefined}
+					onMove={onRequestMove ? () => onRequestMove({ type: 'file', file }) : undefined}
+					onCopy={onRequestCopy ? () => onRequestCopy(file) : undefined}
+					onDuplicate={onRequestDuplicate ? () => onRequestDuplicate(file) : undefined}
+					onDelete={onRequestDelete ? () => onRequestDelete({ type: 'file', file }) : undefined}
 				>
-					{#if selectable}
-						<Table.Cell>
-							<Checkbox
-								checked={selected}
-								onCheckedChange={(checked) => onToggleFile?.(file.id, checked === true)}
-								aria-label="Select {file.name}"
-							/>
-						</Table.Cell>
-					{/if}
-					<Table.Cell>
-						<a
-							href={api.fileDownloadUrl(file.id)}
-							download
-							draggable="false"
-							class="group focus-visible:ring-ring/50 flex items-center gap-3 rounded-sm focus-visible:ring-3 focus-visible:outline-none"
+					{#snippet children(ctxProps)}
+						<Table.Row
+							{...ctxProps}
+							draggable={onDragStartItem ? true : undefined}
+							ondragstart={(event: DragEvent) => onDragStartItem?.(event, { type: 'file', file })}
+							ondragend={onDragEndItem}
+							class={cn('group h-[41px]', selected && 'bg-accent hover:bg-accent')}
 						>
-							<span class="text-muted-foreground flex size-7 shrink-0 items-center justify-center">
-								<Icon class="size-4" />
-							</span>
-							<span class="group-hover:text-primary truncate font-medium transition-colors">
-								{file.name}
-							</span>
-							{#if sharedFiles?.has(file.id)}
-								<Share2Icon class="text-muted-foreground size-3.5 shrink-0" />
-								<span class="sr-only">Shared</span>
+							{#if selectable}
+								<Table.Cell class="py-0">
+									<span
+										class={cn('flex', revealCls, (selected || selectedCount > 0) && 'opacity-100')}
+									>
+										<Checkbox
+											checked={selected}
+											onCheckedChange={(checked) => onToggleFile?.(file.id, checked === true)}
+											aria-label="Select {file.name}"
+										/>
+									</span>
+								</Table.Cell>
 							{/if}
-						</a>
-					</Table.Cell>
-					<Table.Cell class="text-muted-foreground">{kind.label}</Table.Cell>
-					<Table.Cell class="text-muted-foreground text-right text-sm tabular-nums">
-						{formatBytes(file.size_bytes)}
-					</Table.Cell>
-					<Table.Cell class="text-right">
-						{#if hasMenu}
-							<ItemMenu
-								item={{ type: 'file', file }}
-								onShare={onRequestShare ? () => onRequestShare({ type: 'file', file }) : undefined}
-								onRename={() => onRequestRename?.({ type: 'file', file })}
-								onMove={() => onRequestMove?.({ type: 'file', file })}
-								onCopy={onRequestCopy ? () => onRequestCopy(file) : undefined}
-								onDuplicate={onRequestDuplicate ? () => onRequestDuplicate(file) : undefined}
-								onDelete={() => onRequestDelete?.({ type: 'file', file })}
-							/>
-						{/if}
-					</Table.Cell>
-				</Table.Row>
+							<Table.Cell class="py-0">
+								<button
+									type="button"
+									draggable="false"
+									onclick={() => onOpenFile?.(file)}
+									class="focus-visible:ring-ring/50 flex w-full items-center gap-3 rounded-sm text-left focus-visible:ring-3 focus-visible:outline-none"
+								>
+									<span
+										class={cn(
+											'flex size-7 shrink-0 items-center justify-center',
+											selected ? 'text-accent-foreground' : 'text-muted-foreground'
+										)}
+									>
+										<Icon class="size-4" />
+									</span>
+									<span class="hover:text-primary truncate font-medium transition-colors">
+										{file.name}
+									</span>
+									{#if sharedFiles?.has(file.id)}
+										<Share2Icon class="text-muted-foreground size-3.5 shrink-0" />
+										<span class="sr-only">Shared</span>
+									{/if}
+								</button>
+							</Table.Cell>
+							<Table.Cell class="text-muted-foreground py-0">{kind.label}</Table.Cell>
+							<Table.Cell class="text-muted-foreground py-0 text-right font-mono text-[11px]">
+								{formatBytes(file.size_bytes)}
+							</Table.Cell>
+							<Table.Cell class="py-0 text-right">
+								{#if hasMenu}
+									<ItemMenu
+										item={{ type: 'file', file }}
+										onShare={onRequestShare
+											? () => onRequestShare({ type: 'file', file })
+											: undefined}
+										onRename={() => onRequestRename?.({ type: 'file', file })}
+										onMove={() => onRequestMove?.({ type: 'file', file })}
+										onCopy={onRequestCopy ? () => onRequestCopy(file) : undefined}
+										onDuplicate={onRequestDuplicate ? () => onRequestDuplicate(file) : undefined}
+										onDelete={() => onRequestDelete?.({ type: 'file', file })}
+									/>
+								{/if}
+							</Table.Cell>
+						</Table.Row>
+					{/snippet}
+				</ItemContextMenu>
 			{/each}
 		</Table.Body>
 	</Table.Root>

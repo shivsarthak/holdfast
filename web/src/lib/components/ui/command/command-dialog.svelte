@@ -15,6 +15,7 @@
 		portalProps,
 		children,
 		class: className,
+		overlayClass,
 		...restProps
 	}: WithoutChildrenOrChild<DialogPrimitive.RootProps> &
 		WithoutChildrenOrChild<CommandPrimitive.RootProps> & {
@@ -24,6 +25,7 @@
 			description?: string;
 			showCloseButton?: boolean;
 			class?: string;
+			overlayClass?: string;
 		} = $props();
 </script>
 
@@ -35,6 +37,7 @@
 	<Dialog.Content
 		class={cn('rounded-xl! top-1/3 translate-y-0 overflow-hidden p-0', className)}
 		{showCloseButton}
+		{overlayClass}
 		{portalProps}
 	>
 		<Command {...restProps} bind:value bind:ref {children} />

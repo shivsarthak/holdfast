@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import { browser } from '$app/environment';
 	import * as Command from '$lib/components/ui/command';
 	import { Button } from '$lib/components/ui/button';
 	import { Skeleton } from '$lib/components/ui/skeleton';
@@ -30,12 +29,25 @@
 	// Bumped by "Try again" to re-run the same query after a failure.
 	let attempt = $state(0);
 
-	const isMac = browser && /mac/i.test(navigator.platform);
-
 	function onKeydown(event: KeyboardEvent) {
 		if (event.key === 'k' && (event.metaKey || event.ctrlKey)) {
 			event.preventDefault();
 			open = !open;
+			return;
+		}
+		// The design's "/" shortcut — only when not already typing somewhere.
+		if (event.key === '/' && !event.metaKey && !event.ctrlKey && !event.altKey) {
+			const target = event.target as HTMLElement | null;
+			if (
+				target &&
+				(target.isContentEditable ||
+					target.tagName === 'INPUT' ||
+					target.tagName === 'TEXTAREA' ||
+					target.tagName === 'SELECT')
+			)
+				return;
+			event.preventDefault();
+			open = true;
 		}
 	}
 
@@ -100,26 +112,29 @@
 
 <svelte:document onkeydown={onKeydown} />
 
-<Button
-	variant="outline"
-	size="sm"
-	class="text-muted-foreground font-normal"
+<button
+	type="button"
+	class="bg-secondary text-muted-foreground hover:bg-secondary/80 flex h-[34px] w-full max-w-[440px] min-w-0 items-center gap-2 rounded-[9px] px-3 text-[13px] transition-colors"
 	onclick={() => (open = true)}
 >
-	<SearchIcon data-icon="inline-start" />
-	<span class="sr-only sm:not-sr-only">Search</span>
+	<SearchIcon class="size-[15px] shrink-0" />
+	<span class="sr-only truncate sm:not-sr-only">Search files and folders</span>
 	<kbd
-		class="bg-muted pointer-events-none hidden h-5 items-center rounded border px-1.5 font-mono text-[10px] font-medium sm:inline-flex"
+		class="border-input pointer-events-none ml-auto hidden shrink-0 items-center rounded-[5px] border px-1.5 py-px font-mono text-[11px] sm:inline-flex"
 	>
-		{isMac ? '⌘' : 'Ctrl'} K
+		/
 	</kbd>
-</Button>
+</button>
 
+<!-- Anchored like the design's search dropdown: a 560px panel just below the
+     top bar, with the dim layer starting under the bar so it stays visible. -->
 <Command.Dialog
 	bind:open
 	shouldFilter={false}
 	title="Search"
 	description="Search your files and folders by name"
+	class="top-[47px] w-[560px] max-w-[calc(100%-2rem)] translate-y-0 rounded-[13px]! shadow-lg sm:max-w-[560px]"
+	overlayClass="inset-auto inset-x-0 top-[54px] bottom-0 bg-black/20 supports-backdrop-filter:backdrop-blur-none"
 >
 	<Command.Input placeholder="Search files and folders…" bind:value={query} />
 	<Command.List>
@@ -157,22 +172,35 @@
 			{#if results.folders.length > 0}
 				<Command.Group heading="Folders">
 					{#each results.folders as folder (folder.id)}
-						<Command.Item value={`folder-${folder.id}`} onSelect={() => openFolder(folder.id)}>
-							<FolderIcon class="text-muted-foreground" />
+						<Command.Item
+							value={`folder-${folder.id}`}
+							onSelect={() => openFolder(folder.id)}
+							class="h-[38px] rounded-lg"
+						>
+							<FolderIcon class="text-muted-foreground size-[15px]" />
 							<span class="truncate">{folder.name}</span>
-							<Command.Shortcut class="tracking-normal">Folder</Command.Shortcut>
+							<Command.Shortcut class="font-mono text-[10.5px] tracking-normal">
+								Folder
+							</Command.Shortcut>
 						</Command.Item>
 					{/each}
 				</Command.Group>
+			{/if}
+			{#if results.folders.length > 0 && results.files.length > 0}
+				<Command.Separator />
 			{/if}
 			{#if results.files.length > 0}
 				<Command.Group heading="Files">
 					{#each results.files as file (file.id)}
 						{@const kind = fileKind(file.content_type)}
-						<Command.Item value={`file-${file.id}`} onSelect={() => revealFile(file)}>
-							<kind.icon class="text-muted-foreground" />
+						<Command.Item
+							value={`file-${file.id}`}
+							onSelect={() => revealFile(file)}
+							class="h-[38px] rounded-lg"
+						>
+							<kind.icon class="text-muted-foreground size-[15px]" />
 							<span class="truncate">{file.name}</span>
-							<Command.Shortcut class="tracking-normal">
+							<Command.Shortcut class="font-mono text-[10.5px] tracking-normal">
 								{kind.label} · {formatBytes(file.size_bytes)}
 							</Command.Shortcut>
 						</Command.Item>
@@ -181,4 +209,12 @@
 			{/if}
 		{/if}
 	</Command.List>
+	<!-- Keyboard-hint footer, styled like the design's mono caption strip. -->
+	<div
+		class="text-muted-foreground flex items-center gap-4 border-t px-3.5 py-2 font-mono text-[10.5px]"
+	>
+		<span>↵ open</span>
+		<span>↑↓ navigate</span>
+		<span>esc close</span>
+	</div>
 </Command.Dialog>

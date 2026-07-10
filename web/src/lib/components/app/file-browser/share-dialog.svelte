@@ -135,7 +135,7 @@
 </script>
 
 <Dialog.Root {open} {onOpenChange}>
-	<Dialog.Content class="sm:max-w-lg">
+	<Dialog.Content class="rounded-xl sm:max-w-lg">
 		<Dialog.Header>
 			<Dialog.Title>Share “{name}”</Dialog.Title>
 			<Dialog.Description>
@@ -188,7 +188,7 @@
 									readonly
 									value={link.url}
 									aria-label="Share link for {name}"
-									class="font-mono text-xs"
+									class="font-mono text-[11.5px]"
 									onfocus={(event) => (event.currentTarget as HTMLInputElement).select()}
 								/>
 								<Button
@@ -213,7 +213,9 @@
 									<Link2OffIcon />
 								</Button>
 							</div>
-							<p class="text-muted-foreground text-xs">Created {formatDate(link.created_at)}</p>
+							<p class="text-muted-foreground font-mono text-[10.5px]">
+								Created {formatDate(link.created_at)}
+							</p>
 						</li>
 					{/each}
 				</ul>

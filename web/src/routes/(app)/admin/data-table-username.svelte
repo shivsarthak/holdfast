@@ -1,7 +1,6 @@
 <script lang="ts">
 	import type { ManagedUser } from '$lib/api';
 	import * as Avatar from '$lib/components/ui/avatar';
-	import { Badge } from '$lib/components/ui/badge';
 	import { session } from '$lib/stores/session.svelte';
 
 	let { user }: { user: ManagedUser } = $props();
@@ -12,11 +11,17 @@
 </script>
 
 <div class="flex items-center gap-3">
-	<Avatar.Root class="size-8 rounded-md">
-		<Avatar.Fallback class="rounded-md text-xs font-medium">{initials}</Avatar.Fallback>
+	<Avatar.Root class="size-7 rounded-lg">
+		<Avatar.Fallback class="bg-secondary text-muted-foreground rounded-lg text-[11px] font-medium">
+			{initials}
+		</Avatar.Fallback>
 	</Avatar.Root>
 	<span class="min-w-0 truncate font-medium">{user.username}</span>
 	{#if isYou}
-		<Badge variant="outline">You</Badge>
+		<span
+			class="bg-accent text-accent-foreground inline-flex h-[19px] shrink-0 items-center rounded-full px-2 text-[10.5px] font-semibold"
+		>
+			You
+		</span>
 	{/if}
 </div>

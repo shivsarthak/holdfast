@@ -52,13 +52,19 @@
 <Dialog.Root bind:open {onOpenChange}>
 	<Dialog.Trigger>
 		{#snippet child({ props })}
-			<Button size="sm" disabled={!parentId} {...props}>
-				<FolderPlusIcon data-icon="inline-start" />
+			<Button
+				variant="outline"
+				size="sm"
+				class="border-input bg-card h-8 gap-2 rounded-lg font-medium shadow-none"
+				disabled={!parentId}
+				{...props}
+			>
+				<FolderPlusIcon data-icon="inline-start" class="size-[15px]" />
 				<span class="sr-only sm:not-sr-only">New folder</span>
 			</Button>
 		{/snippet}
 	</Dialog.Trigger>
-	<Dialog.Content>
+	<Dialog.Content class="rounded-xl">
 		<form onsubmit={submit}>
 			<Dialog.Header>
 				<Dialog.Title>New folder</Dialog.Title>

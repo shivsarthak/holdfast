@@ -1,6 +1,5 @@
 <script lang="ts">
 	import type { Role } from '$lib/api';
-	import { Badge } from '$lib/components/ui/badge';
 	import { cn } from '$lib/utils';
 
 	let { role }: { role: Role } = $props();
@@ -8,10 +7,11 @@
 	const isAdmin = $derived(role === 'admin');
 </script>
 
-<Badge variant="outline" class="gap-1.5 py-1 capitalize">
-	<span
-		class={cn('size-1.5 rounded-full', isAdmin ? 'bg-primary' : 'bg-muted-foreground/60')}
-		aria-hidden="true"
-	></span>
+<span
+	class={cn(
+		'inline-flex h-[21px] items-center rounded-full px-2.5 text-[11px] font-semibold capitalize',
+		isAdmin ? 'bg-accent text-accent-foreground' : 'bg-secondary text-muted-foreground'
+	)}
+>
 	{role}
-</Badge>
+</span>

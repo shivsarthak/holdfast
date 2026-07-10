@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import AppHeader from '$lib/components/app/app-header.svelte';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import * as AlertDialog from '$lib/components/ui/alert-dialog';
 	import * as Field from '$lib/components/ui/field';
@@ -100,81 +99,86 @@
 
 <svelte:head><title>Users · Cloud</title></svelte:head>
 
-<AppHeader crumbs={[{ label: 'Manage' }, { label: 'Users' }]}>
-	{#snippet actions()}
-		<Dialog.Root bind:open={dialogOpen}>
-			<Dialog.Trigger>
-				{#snippet child({ props })}
-					<Button size="sm" {...props}>
-						<UserPlusIcon data-icon="inline-start" />
-						Add user
-					</Button>
-				{/snippet}
-			</Dialog.Trigger>
-			<Dialog.Content>
-				<form onsubmit={createUser}>
-					<Dialog.Header>
-						<Dialog.Title>Add user</Dialog.Title>
-						<Dialog.Description>
-							Create a new account. There is no open registration — only Admins can add users.
-						</Dialog.Description>
-					</Dialog.Header>
-					<Field.FieldGroup class="py-4">
-						<Field.Field data-invalid={usernameError ? true : undefined}>
-							<Field.FieldLabel for="new-username">Username</Field.FieldLabel>
-							<Input
-								id="new-username"
-								name="username"
-								bind:value={username}
-								autocomplete="off"
-								required
-								aria-invalid={usernameError ? true : undefined}
-								aria-describedby={usernameError ? 'new-username-error' : undefined}
-							/>
-							{#if usernameError}
-								<Field.FieldError id="new-username-error">{formError}</Field.FieldError>
-							{/if}
-						</Field.Field>
-						<Field.Field data-invalid={passwordError ? true : undefined}>
-							<Field.FieldLabel for="new-password">Password</Field.FieldLabel>
-							<Input
-								id="new-password"
-								name="password"
-								type="password"
-								bind:value={password}
-								autocomplete="new-password"
-								required
-								aria-invalid={passwordError ? true : undefined}
-								aria-describedby="new-password-hint{passwordError ? ' new-password-error' : ''}"
-							/>
-							<Field.FieldDescription id="new-password-hint">
-								Use at least 8 characters. The user can't change it themselves yet.
-							</Field.FieldDescription>
-							{#if passwordError}
-								<Field.FieldError id="new-password-error">{formError}</Field.FieldError>
-							{/if}
-						</Field.Field>
-						{#if formLevelError}
-							<Field.FieldError>{formError}</Field.FieldError>
-						{/if}
-					</Field.FieldGroup>
-					<Dialog.Footer>
-						<Button type="submit" disabled={submitting}>
-							{#if submitting}
-								<Spinner data-icon="inline-start" />
-							{/if}
-							Create user
-						</Button>
-					</Dialog.Footer>
-				</form>
-			</Dialog.Content>
-		</Dialog.Root>
-	{/snippet}
-</AppHeader>
+<!-- Create-user dialog. Opened from the page-header button below and from the
+     empty state; keeping a single page-level Dialog.Root means both entry
+     points share the same form state. -->
+<Dialog.Root bind:open={dialogOpen}>
+	<Dialog.Content>
+		<form onsubmit={createUser}>
+			<Dialog.Header>
+				<Dialog.Title class="text-[15px] font-bold">Add user</Dialog.Title>
+				<Dialog.Description class="text-[13px]">
+					Create a new account. There is no open registration — only Admins can add users.
+				</Dialog.Description>
+			</Dialog.Header>
+			<Field.FieldGroup class="py-4">
+				<Field.Field data-invalid={usernameError ? true : undefined}>
+					<Field.FieldLabel for="new-username">Username</Field.FieldLabel>
+					<Input
+						id="new-username"
+						name="username"
+						bind:value={username}
+						autocomplete="off"
+						required
+						aria-invalid={usernameError ? true : undefined}
+						aria-describedby={usernameError ? 'new-username-error' : undefined}
+					/>
+					{#if usernameError}
+						<Field.FieldError id="new-username-error">{formError}</Field.FieldError>
+					{/if}
+				</Field.Field>
+				<Field.Field data-invalid={passwordError ? true : undefined}>
+					<Field.FieldLabel for="new-password">Password</Field.FieldLabel>
+					<Input
+						id="new-password"
+						name="password"
+						type="password"
+						bind:value={password}
+						autocomplete="new-password"
+						required
+						aria-invalid={passwordError ? true : undefined}
+						aria-describedby="new-password-hint{passwordError ? ' new-password-error' : ''}"
+					/>
+					<Field.FieldDescription id="new-password-hint">
+						Use at least 8 characters. The user can't change it themselves yet.
+					</Field.FieldDescription>
+					{#if passwordError}
+						<Field.FieldError id="new-password-error">{formError}</Field.FieldError>
+					{/if}
+				</Field.Field>
+				{#if formLevelError}
+					<Field.FieldError>{formError}</Field.FieldError>
+				{/if}
+			</Field.FieldGroup>
+			<Dialog.Footer>
+				<Button type="submit" disabled={submitting} class="rounded-[9px] font-semibold">
+					{#if submitting}
+						<Spinner data-icon="inline-start" />
+					{/if}
+					Create user
+				</Button>
+			</Dialog.Footer>
+		</form>
+	</Dialog.Content>
+</Dialog.Root>
 
-<div class="flex flex-1 flex-col gap-6 p-4 md:p-6">
+<div class="flex flex-1 flex-col gap-4 px-4 py-5 md:px-6">
+	<!-- Page header: title + muted context line left, the primary action right. -->
+	<div class="flex flex-wrap items-start justify-between gap-3">
+		<div class="flex min-w-0 flex-col gap-0.5">
+			<h1 class="text-[19px] font-semibold">Users</h1>
+			<p class="text-muted-foreground text-[13px]">
+				Accounts on this install and how much storage each one uses.
+			</p>
+		</div>
+		<Button class="h-9 rounded-[9px] font-semibold" onclick={() => (dialogOpen = true)}>
+			<UserPlusIcon data-icon="inline-start" />
+			Add user
+		</Button>
+	</div>
+
 	{#if loadError}
-		<Empty.Root>
+		<Empty.Root class="bg-card rounded-[11px] border">
 			<Empty.Header>
 				<Empty.Media variant="icon"><UsersIcon /></Empty.Media>
 				<Empty.Title>Couldn't load users</Empty.Title>
@@ -187,29 +191,29 @@
 	{:else if users === null}
 		<div class="flex w-full flex-col gap-4">
 			<div class="flex items-center justify-between">
-				<Skeleton class="h-9 w-full max-w-xs" />
-				<Skeleton class="h-4 w-16" />
+				<Skeleton class="h-9 w-full max-w-xs rounded-[9px]" />
+				<Skeleton class="h-3.5 w-16" />
 			</div>
-			<div class="overflow-hidden rounded-md border">
-				<div class="bg-muted/50 flex items-center gap-3 border-b px-2 py-2.5">
-					<Skeleton class="h-4 w-24" />
-					<Skeleton class="ms-auto h-4 w-12" />
+			<div class="bg-card overflow-hidden rounded-[11px] border">
+				<div class="flex h-[38px] items-center gap-3 border-b px-3">
+					<Skeleton class="h-3 w-24" />
+					<Skeleton class="ms-auto h-3 w-12" />
 				</div>
 				{#each Array(4), i (i)}
-					<div class="flex items-center gap-3 border-b p-2 last:border-b-0">
-						<Skeleton class="size-8 rounded-md" />
+					<div class="flex h-[44px] items-center gap-3 border-b px-3 last:border-b-0">
+						<Skeleton class="size-7 rounded-lg" />
 						<Skeleton class="h-4 w-40" />
-						<Skeleton class="ms-auto h-6 w-20 rounded-full" />
-						<Skeleton class="h-4 w-20" />
-						<Skeleton class="h-4 w-20" />
-						<Skeleton class="h-4 w-14" />
-						<Skeleton class="size-8" />
+						<Skeleton class="ms-auto h-[21px] w-20 rounded-full" />
+						<Skeleton class="h-3.5 w-20" />
+						<Skeleton class="h-3.5 w-20" />
+						<Skeleton class="h-3.5 w-14" />
+						<Skeleton class="size-8 rounded-lg" />
 					</div>
 				{/each}
 			</div>
 		</div>
 	{:else if users.length === 0}
-		<Empty.Root>
+		<Empty.Root class="bg-card rounded-[11px] border">
 			<Empty.Header>
 				<Empty.Media variant="icon"><UsersIcon /></Empty.Media>
 				<Empty.Title>No users yet</Empty.Title>
@@ -217,7 +221,7 @@
 				>
 			</Empty.Header>
 			<Empty.Content>
-				<Button onclick={() => (dialogOpen = true)}>
+				<Button class="rounded-[9px] font-semibold" onclick={() => (dialogOpen = true)}>
 					<UserPlusIcon data-icon="inline-start" />
 					Add user
 				</Button>
@@ -236,8 +240,10 @@
 >
 	<AlertDialog.Content>
 		<AlertDialog.Header>
-			<AlertDialog.Title>Remove {pendingRemoval?.username}?</AlertDialog.Title>
-			<AlertDialog.Description>
+			<AlertDialog.Title class="text-[15px] font-bold">
+				Remove {pendingRemoval?.username}?
+			</AlertDialog.Title>
+			<AlertDialog.Description class="text-[13px]">
 				This deletes the account and revokes access. This can't be undone.
 			</AlertDialog.Description>
 		</AlertDialog.Header>

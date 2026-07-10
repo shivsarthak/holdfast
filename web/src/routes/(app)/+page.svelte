@@ -4,6 +4,7 @@
 	import { browser } from '$app/environment';
 	import { onMount } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
+	import { slide } from 'svelte/transition';
 	import AppHeader from '$lib/components/app/app-header.svelte';
 	import * as Empty from '$lib/components/ui/empty';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
@@ -29,6 +30,9 @@
 		type ShareTarget
 	} from '$lib/components/app/file-browser/share-dialog.svelte';
 	import { ITEMS_DRAG_TYPE, type DragPayload } from '$lib/components/app/file-browser/dnd';
+	import FileThumbnail from '$lib/components/app/file-browser/file-thumbnail.svelte';
+	import { fileKind } from '$lib/components/app/file-browser/file-kind';
+	import { formatBytes } from '$lib/format';
 	import {
 		api,
 		type Folder,
@@ -47,6 +51,8 @@
 	import XIcon from '@lucide/svelte/icons/x';
 	import ArrowUpDownIcon from '@lucide/svelte/icons/arrow-up-down';
 	import UploadCloudIcon from '@lucide/svelte/icons/upload-cloud';
+	import LinkIcon from '@lucide/svelte/icons/link';
+	import DownloadIcon from '@lucide/svelte/icons/download';
 
 	type Crumb = { label: string; href?: string; dropId?: string };
 	type BrowserItem = { type: 'file'; file: ListedFile } | { type: 'folder'; folder: Folder };
@@ -152,6 +158,13 @@
 	function toggleFolder(id: string, selected: boolean) {
 		if (selected) selectedFolders.add(id);
 		else selectedFolders.delete(id);
+	}
+
+	/** Single-click on a file: select just it, which opens the details panel. */
+	function showDetails(id: string) {
+		selectedFolders.clear();
+		selectedFiles.clear();
+		selectedFiles.add(id);
 	}
 
 	function toggleAll(selected: boolean) {
@@ -463,8 +476,8 @@
 	}
 
 	const crumbs = $derived.by<Crumb[]>(() => {
-		if (!contents) return [{ label: 'Files' }];
-		const label = (f: Folder) => (f.name === '' ? 'Files' : f.name);
+		if (!contents) return [{ label: 'Home' }];
+		const label = (f: Folder) => (f.name === '' ? 'Home' : f.name);
 		// Ancestors are drop targets: dragging items onto a crumb moves them up.
 		const trail = contents.ancestors.map((f) => ({
 			label: label(f),
@@ -496,274 +509,457 @@
 	// Ids with an active Share Link, for the shared mark on tiles and rows.
 	const sharedFolderIds = $derived(new Set(contents?.shared_folder_ids ?? []));
 	const sharedFileIds = $derived(new Set(contents?.shared_file_ids ?? []));
+
+	// ── Details panel ────────────────────────────────────────────────────────
+	// Exactly one selected item resolves to its listed object for the right-hand
+	// details column (xl and up). Zero or many selected hides the panel — the
+	// bulk actions bar covers multi-select.
+
+	const detailsItem = $derived.by<BrowserItem | null>(() => {
+		if (selectionCount !== 1 || !contents) return null;
+		if (selectedFiles.size === 1) {
+			const id = [...selectedFiles][0];
+			const file = contents.files.find((f) => f.id === id);
+			return file ? { type: 'file', file } : null;
+		}
+		const id = [...selectedFolders][0];
+		const folder = contents.folders.find((f) => f.id === id);
+		return folder ? { type: 'folder', folder } : null;
+	});
+
+	// The item's location as breadcrumb labels — the crumbs already spell it out.
+	const detailsPath = $derived(crumbs.map((c) => c.label).join(' / '));
 </script>
 
 <svelte:head><title>Files · Cloud</title></svelte:head>
 
 <svelte:window onkeydown={onKeydown} />
 
-<AppHeader {crumbs} oncrumbdrop={dropItems}>
-	{#snippet actions()}
-		{#if selectionCount > 0}
-			<!-- Selection mode: bulk operations replace the browse actions. -->
-			<p class="text-sm font-medium tabular-nums" role="status" aria-live="polite">
-				{selectionCount} selected
-			</p>
-			<Separator orientation="vertical" class="!h-4" />
-			<Button variant="outline" size="sm" onclick={moveSelection}>
-				<FolderInputIcon data-icon="inline-start" />
-				<span class="sr-only sm:not-sr-only">Move</span>
-			</Button>
-			<Button
-				variant="outline"
-				size="sm"
-				onclick={copySelection}
-				disabled={selectedFolders.size > 0}
-				title={selectedFolders.size > 0 ? 'Folders can’t be copied' : undefined}
-			>
-				<CopyIcon data-icon="inline-start" />
-				<span class="sr-only sm:not-sr-only">Copy</span>
-			</Button>
-			<Button variant="outline" size="sm" onclick={deleteSelection}>
-				<Trash2Icon data-icon="inline-start" />
-				<span class="sr-only sm:not-sr-only">Trash</span>
-			</Button>
-			<Button variant="ghost" size="icon-sm" aria-label="Clear selection" onclick={clearSelection}>
-				<XIcon />
-			</Button>
-		{:else}
-			{#if view === 'grid'}
-				<DropdownMenu.Root>
-					<DropdownMenu.Trigger>
-						{#snippet child({ props })}
-							<Button variant="outline" size="sm" disabled={!contents || isEmpty} {...props}>
-								<ArrowUpDownIcon data-icon="inline-start" />
-								<span class="sr-only sm:not-sr-only">Sort</span>
-							</Button>
-						{/snippet}
-					</DropdownMenu.Trigger>
-					<DropdownMenu.Content align="end" class="w-44">
-						<DropdownMenu.Group>
-							<DropdownMenu.Label>Sort files by</DropdownMenu.Label>
-							<DropdownMenu.RadioGroup bind:value={sortKey}>
-								<DropdownMenu.RadioItem value="name">Name</DropdownMenu.RadioItem>
-								<DropdownMenu.RadioItem value="size">Size</DropdownMenu.RadioItem>
-							</DropdownMenu.RadioGroup>
-						</DropdownMenu.Group>
-						<DropdownMenu.Separator />
-						<DropdownMenu.Group>
-							<DropdownMenu.RadioGroup bind:value={sortDir}>
-								<DropdownMenu.RadioItem value="asc">Ascending</DropdownMenu.RadioItem>
-								<DropdownMenu.RadioItem value="desc">Descending</DropdownMenu.RadioItem>
-							</DropdownMenu.RadioGroup>
-						</DropdownMenu.Group>
-					</DropdownMenu.Content>
-				</DropdownMenu.Root>
-			{/if}
+<div class="flex min-h-0 flex-1 items-stretch">
+	<div class="flex min-w-0 flex-1 flex-col overflow-y-auto">
+		<AppHeader {crumbs} oncrumbdrop={dropItems}>
+			{#snippet actions()}
+				{#if view === 'grid'}
+					<DropdownMenu.Root>
+						<DropdownMenu.Trigger>
+							{#snippet child({ props })}
+								<Button
+									variant="outline"
+									size="sm"
+									class="border-input bg-card h-8 gap-2 rounded-lg font-medium shadow-none"
+									disabled={!contents || isEmpty}
+									{...props}
+								>
+									<ArrowUpDownIcon data-icon="inline-start" class="size-[15px]" />
+									<span class="sr-only sm:not-sr-only">Sort</span>
+								</Button>
+							{/snippet}
+						</DropdownMenu.Trigger>
+						<DropdownMenu.Content align="end" class="w-44">
+							<DropdownMenu.Group>
+								<DropdownMenu.Label>Sort files by</DropdownMenu.Label>
+								<DropdownMenu.RadioGroup bind:value={sortKey}>
+									<DropdownMenu.RadioItem value="name">Name</DropdownMenu.RadioItem>
+									<DropdownMenu.RadioItem value="size">Size</DropdownMenu.RadioItem>
+								</DropdownMenu.RadioGroup>
+							</DropdownMenu.Group>
+							<DropdownMenu.Separator />
+							<DropdownMenu.Group>
+								<DropdownMenu.RadioGroup bind:value={sortDir}>
+									<DropdownMenu.RadioItem value="asc">Ascending</DropdownMenu.RadioItem>
+									<DropdownMenu.RadioItem value="desc">Descending</DropdownMenu.RadioItem>
+								</DropdownMenu.RadioGroup>
+							</DropdownMenu.Group>
+						</DropdownMenu.Content>
+					</DropdownMenu.Root>
+				{/if}
 
-			<ViewToggle bind:value={view} />
+				<NewFolderDialog parentId={currentFolderId} oncreated={onFolderCreated} />
 
-			<UploadButton folderId={currentFolderId} />
+				<ViewToggle bind:value={view} />
+			{/snippet}
+		</AppHeader>
 
-			<NewFolderDialog parentId={currentFolderId} oncreated={onFolderCreated} />
-		{/if}
-	{/snippet}
-</AppHeader>
-
-<div
-	class="relative flex flex-1 flex-col gap-6 p-4 md:p-6"
-	role="region"
-	aria-label="Folder contents — drop files here to upload"
-	ondragenter={onDragEnter}
-	ondragover={onDragOver}
-	ondragleave={onDragLeave}
-	ondrop={onDrop}
->
-	{#if loadError}
-		<Empty.Root>
-			<Empty.Header>
-				<Empty.Media variant="icon"><FolderIcon /></Empty.Media>
-				<Empty.Title>Couldn't load this folder</Empty.Title>
-				<Empty.Description>{loadError}</Empty.Description>
-			</Empty.Header>
-			<Empty.Content>
-				<Button variant="outline" onclick={retry}>Retry</Button>
-			</Empty.Content>
-		</Empty.Root>
-	{:else if contents === null}
-		<!-- Loading: skeletons shaped like the active view. -->
-		{#if view === 'grid'}
-			<div class="flex flex-col gap-3">
-				<Skeleton class="h-4 w-20" />
-				<div class="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-3">
-					{#each Array(4), i (i)}
-						<Skeleton class="h-[68px] w-full" />
-					{/each}
-				</div>
-			</div>
-			<div class="flex flex-col gap-3">
-				<Skeleton class="h-4 w-16" />
-				<div class="grid grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-3">
-					{#each Array(8), i (i)}
-						<div class="flex flex-col border">
-							<Skeleton class="aspect-[4/3] w-full rounded-none" />
-							<div class="flex flex-col gap-1.5 p-2.5">
-								<Skeleton class="h-4 w-3/4" />
-								<Skeleton class="h-3 w-1/2" />
-							</div>
-						</div>
-					{/each}
-				</div>
-			</div>
-		{:else}
-			<div class="overflow-hidden rounded-md border">
-				<div class="bg-muted/50 flex items-center gap-3 border-b px-4 py-2.5">
-					<Skeleton class="h-4 w-24" />
-					<Skeleton class="ms-auto h-4 w-14" />
-					<Skeleton class="h-4 w-12" />
-				</div>
-				{#each Array(8), i (i)}
-					<div class="flex items-center gap-3 border-b px-4 py-3 last:border-b-0">
-						<Skeleton class="size-4" />
-						<Skeleton class="h-4 w-52" />
-						<Skeleton class="ms-auto h-4 w-16" />
-						<Skeleton class="h-4 w-12" />
-					</div>
-				{/each}
-			</div>
-		{/if}
-	{:else if isEmpty}
-		<Empty.Root>
-			<Empty.Header>
-				<Empty.Media variant="icon"><FolderOpenIcon /></Empty.Media>
-				<Empty.Title>This folder is empty</Empty.Title>
-				<Empty.Description>
-					Drag files here to upload, or create a folder to start organizing.
-				</Empty.Description>
-			</Empty.Header>
-			<Empty.Content>
-				<div class="flex flex-wrap items-center justify-center gap-2">
-					<UploadButton folderId={currentFolderId} />
-					<NewFolderDialog parentId={currentFolderId} oncreated={onFolderCreated} />
-				</div>
-			</Empty.Content>
-		</Empty.Root>
-	{:else if view === 'grid'}
-		<div class="flex flex-col gap-7">
-			{#if sortedFolders.length > 0}
-				<section class="flex flex-col gap-3">
-					<h2 class="flex items-baseline gap-2 text-sm font-medium">
-						Folders
-						<span class="text-muted-foreground/70 text-xs font-normal tabular-nums">
-							{sortedFolders.length}
-						</span>
-					</h2>
-					<div class="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-3">
-						{#each sortedFolders as folder, i (folder.id)}
-							<FolderCard
-								{folder}
-								shared={sharedFolderIds.has(folder.id)}
-								index={i}
-								onclick={() => open(folder.id)}
-								selected={selectedFolders.has(folder.id)}
-								selectionActive={selectionCount > 0}
-								onSelectedChange={(selected) => toggleFolder(folder.id, selected)}
-								onShare={() => (shareTarget = { type: 'folder', folder })}
-								onRename={() => (renameTarget = { type: 'folder', folder })}
-								onMove={() => requestMove({ type: 'folder', folder })}
-								onDelete={() => requestDelete({ type: 'folder', folder })}
-								onDragStartItem={(event) => onDragStartItem(event, { type: 'folder', folder })}
-								{onDragEndItem}
-								dropDisabled={draggedFolderIds.has(folder.id)}
-								onDropItems={() => dropItems(folder.id)}
-							/>
-						{/each}
-					</div>
-				</section>
-			{/if}
-
-			{#if sortedFiles.length > 0}
-				<section class="flex flex-col gap-3">
-					<h2 class="flex items-baseline gap-2 text-sm font-medium">
-						Files
-						<span class="text-muted-foreground/70 text-xs font-normal tabular-nums">
-							{sortedFiles.length}
-						</span>
-					</h2>
-					<div class="grid grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-3">
-						{#each sortedFiles as file, i (file.id)}
-							<FileCard
-								{file}
-								shared={sharedFileIds.has(file.id)}
-								index={i}
-								selected={selectedFiles.has(file.id)}
-								selectionActive={selectionCount > 0}
-								onSelectedChange={(selected) => toggleFile(file.id, selected)}
-								onShare={() => (shareTarget = { type: 'file', file })}
-								onRename={() => (renameTarget = { type: 'file', file })}
-								onMove={() => requestMove({ type: 'file', file })}
-								onCopy={() => requestCopy(file)}
-								onDuplicate={() => duplicate(file)}
-								onDelete={() => requestDelete({ type: 'file', file })}
-								onDragStartItem={(event) => onDragStartItem(event, { type: 'file', file })}
-								{onDragEndItem}
-							/>
-						{/each}
-					</div>
-				</section>
-			{/if}
-		</div>
-	{:else}
-		<div class="flex flex-col gap-4">
-			<div class="flex items-center justify-end">
-				<p class="text-muted-foreground text-sm whitespace-nowrap" role="status" aria-live="polite">
-					{itemCount}
-					{itemCount === 1 ? 'item' : 'items'}
-				</p>
-			</div>
-			<FileList
-				folders={sortedFolders}
-				files={sortedFiles}
-				sharedFolders={sharedFolderIds}
-				sharedFiles={sharedFileIds}
-				bind:sortKey
-				bind:sortDir
-				onOpenFolder={open}
-				{selectedFolders}
-				{selectedFiles}
-				onToggleFolder={toggleFolder}
-				onToggleFile={toggleFile}
-				onToggleAll={toggleAll}
-				onRequestShare={(item) => (shareTarget = item)}
-				onRequestRename={(item) => (renameTarget = item)}
-				onRequestMove={requestMove}
-				onRequestCopy={requestCopy}
-				onRequestDuplicate={duplicate}
-				onRequestDelete={requestDelete}
-				{onDragStartItem}
-				{onDragEndItem}
-				{draggedFolderIds}
-				onDropOnFolder={dropItems}
-			/>
-		</div>
-	{/if}
-
-	<!-- Drop overlay: covers the content region while files are dragged over it.
-	     pointer-events-none so the drop lands on the region below, not the overlay. -->
-	{#if isDragging}
 		<div
-			class="border-primary/60 bg-primary/5 pointer-events-none absolute inset-2 z-20 flex flex-col items-center justify-center gap-3 border-2 border-dashed backdrop-blur-[1px] md:inset-4"
-			aria-hidden="true"
+			class="relative flex min-w-0 flex-1 flex-col gap-4 px-4 py-5 md:px-6"
+			role="region"
+			aria-label="Folder contents — drop files here to upload"
+			ondragenter={onDragEnter}
+			ondragover={onDragOver}
+			ondragleave={onDragLeave}
+			ondrop={onDrop}
 		>
-			<div class="bg-primary/10 text-primary flex size-12 items-center justify-center rounded-full">
-				<UploadCloudIcon class="size-6" />
-			</div>
-			<p class="text-sm font-medium">
-				Drop to upload to <span class="text-primary">{dropLabel}</span>
-			</p>
+			{#if loadError}
+				<Empty.Root>
+					<Empty.Header>
+						<Empty.Media variant="icon"><FolderIcon /></Empty.Media>
+						<Empty.Title>Couldn't load this folder</Empty.Title>
+						<Empty.Description>{loadError}</Empty.Description>
+					</Empty.Header>
+					<Empty.Content>
+						<Button
+							variant="outline"
+							size="sm"
+							class="border-input bg-card h-8 rounded-lg font-medium shadow-none"
+							onclick={retry}
+						>
+							Retry
+						</Button>
+					</Empty.Content>
+				</Empty.Root>
+			{:else if contents === null}
+				<!-- Loading: skeletons shaped like the active view. -->
+				{#if view === 'grid'}
+					<div class="flex flex-col gap-3">
+						<Skeleton class="h-3 w-16" />
+						<div class="flex flex-wrap gap-2.5">
+							{#each Array(4), i (i)}
+								<Skeleton class="h-11 w-[170px] rounded-[10px]" />
+							{/each}
+						</div>
+					</div>
+					<div class="flex flex-col gap-3">
+						<Skeleton class="h-3 w-12" />
+						<div class="grid grid-cols-2 gap-3.5 md:grid-cols-3 xl:grid-cols-4">
+							{#each Array(8), i (i)}
+								<div class="bg-card flex flex-col overflow-hidden rounded-[11px] border">
+									<Skeleton class="h-[92px] w-full rounded-none" />
+									<div class="flex flex-col gap-1.5 p-[9px_11px]">
+										<Skeleton class="h-4 w-3/4" />
+										<Skeleton class="h-3 w-1/2" />
+									</div>
+								</div>
+							{/each}
+						</div>
+					</div>
+				{:else}
+					<div class="bg-card overflow-hidden rounded-[11px] border">
+						<div class="flex h-[34px] items-center gap-3 border-b px-4">
+							<Skeleton class="h-3 w-24" />
+							<Skeleton class="ms-auto h-3 w-14" />
+							<Skeleton class="h-3 w-12" />
+						</div>
+						{#each Array(8), i (i)}
+							<div class="flex h-[41px] items-center gap-3 border-b px-4 last:border-b-0">
+								<Skeleton class="size-4" />
+								<Skeleton class="h-4 w-52" />
+								<Skeleton class="ms-auto h-4 w-16" />
+								<Skeleton class="h-4 w-12" />
+							</div>
+						{/each}
+					</div>
+				{/if}
+			{:else if isEmpty}
+				<Empty.Root>
+					<Empty.Header>
+						<Empty.Media variant="icon"><FolderOpenIcon /></Empty.Media>
+						<Empty.Title>This folder is empty</Empty.Title>
+						<Empty.Description>
+							Drag files here to upload, or create a folder to start organizing.
+						</Empty.Description>
+					</Empty.Header>
+					<Empty.Content>
+						<div class="flex flex-wrap items-center justify-center gap-2">
+							<UploadButton folderId={currentFolderId} />
+							<NewFolderDialog parentId={currentFolderId} oncreated={onFolderCreated} />
+						</div>
+					</Empty.Content>
+				</Empty.Root>
+			{:else if view === 'grid'}
+				<div class="flex flex-col gap-7">
+					{#if sortedFolders.length > 0}
+						<section class="flex flex-col gap-3">
+							<h2
+								class="text-muted-foreground text-[11px] font-semibold tracking-[.07em] uppercase"
+							>
+								Folders
+							</h2>
+							<div class="flex flex-wrap gap-2.5">
+								{#each sortedFolders as folder, i (folder.id)}
+									<FolderCard
+										{folder}
+										shared={sharedFolderIds.has(folder.id)}
+										index={i}
+										onclick={() => open(folder.id)}
+										selected={selectedFolders.has(folder.id)}
+										selectionActive={selectionCount > 0}
+										onSelectedChange={(selected) => toggleFolder(folder.id, selected)}
+										onShare={() => (shareTarget = { type: 'folder', folder })}
+										onRename={() => (renameTarget = { type: 'folder', folder })}
+										onMove={() => requestMove({ type: 'folder', folder })}
+										onDelete={() => requestDelete({ type: 'folder', folder })}
+										onDragStartItem={(event) => onDragStartItem(event, { type: 'folder', folder })}
+										{onDragEndItem}
+										dropDisabled={draggedFolderIds.has(folder.id)}
+										onDropItems={() => dropItems(folder.id)}
+									/>
+								{/each}
+							</div>
+						</section>
+					{/if}
+
+					{#if sortedFiles.length > 0}
+						<section class="flex flex-col gap-3">
+							<h2
+								class="text-muted-foreground text-[11px] font-semibold tracking-[.07em] uppercase"
+							>
+								Files
+							</h2>
+							<div class="grid grid-cols-2 gap-3.5 md:grid-cols-3 xl:grid-cols-4">
+								{#each sortedFiles as file, i (file.id)}
+									<FileCard
+										{file}
+										onOpen={() => showDetails(file.id)}
+										shared={sharedFileIds.has(file.id)}
+										index={i}
+										selected={selectedFiles.has(file.id)}
+										selectionActive={selectionCount > 0}
+										onSelectedChange={(selected) => toggleFile(file.id, selected)}
+										onShare={() => (shareTarget = { type: 'file', file })}
+										onRename={() => (renameTarget = { type: 'file', file })}
+										onMove={() => requestMove({ type: 'file', file })}
+										onCopy={() => requestCopy(file)}
+										onDuplicate={() => duplicate(file)}
+										onDelete={() => requestDelete({ type: 'file', file })}
+										onDragStartItem={(event) => onDragStartItem(event, { type: 'file', file })}
+										{onDragEndItem}
+									/>
+								{/each}
+							</div>
+						</section>
+					{/if}
+				</div>
+			{:else}
+				<div class="flex flex-col gap-4">
+					<FileList
+						folders={sortedFolders}
+						files={sortedFiles}
+						sharedFolders={sharedFolderIds}
+						sharedFiles={sharedFileIds}
+						bind:sortKey
+						bind:sortDir
+						onOpenFolder={open}
+						onOpenFile={(file) => showDetails(file.id)}
+						{selectedFolders}
+						{selectedFiles}
+						onToggleFolder={toggleFolder}
+						onToggleFile={toggleFile}
+						onToggleAll={toggleAll}
+						onRequestShare={(item) => (shareTarget = item)}
+						onRequestRename={(item) => (renameTarget = item)}
+						onRequestMove={requestMove}
+						onRequestCopy={requestCopy}
+						onRequestDuplicate={duplicate}
+						onRequestDelete={requestDelete}
+						{onDragStartItem}
+						{onDragEndItem}
+						{draggedFolderIds}
+						onDropOnFolder={dropItems}
+					/>
+				</div>
+			{/if}
+
+			<!-- Drop overlay: covers the content region while files are dragged over it.
+	     pointer-events-none so the drop lands on the region below, not the overlay. -->
+			{#if isDragging}
+				<div
+					class="border-primary/60 bg-primary/5 pointer-events-none absolute inset-2 z-20 flex flex-col items-center justify-center gap-3 rounded-[11px] border-2 border-dashed backdrop-blur-[1px] md:inset-4"
+					aria-hidden="true"
+				>
+					<div
+						class="bg-primary/10 text-primary flex size-12 items-center justify-center rounded-full"
+					>
+						<UploadCloudIcon class="size-6" />
+					</div>
+					<p class="text-sm font-medium">
+						Drop to upload to <span class="text-primary">{dropLabel}</span>
+					</p>
+				</div>
+			{/if}
 		</div>
+	</div>
+
+	<!-- Details panel: the design's right-hand column, shown while exactly one
+	     item is selected. It spans the full height of the view — the header row
+	     with Sort / New folder / view toggle lives in the left column, so it
+	     narrows to make space along with the grid. The panel enters and leaves
+	     with an animated width (slide on the x axis) so the layout eases over
+	     instead of snapping; the inner wrapper keeps a fixed width so the
+	     panel's content never squishes mid-animation. The page stays clickable —
+	     selecting another item updates the panel in place; Escape or the ✕ clears
+	     the selection to close. Every action reuses the page's existing handlers —
+	     the panel is just a second surface for them. On mobile it overlays as a
+	     fixed sheet instead of crushing the content column. -->
+	{#if detailsItem}
+		{@const item = detailsItem}
+		{@const actionCls =
+			'flex h-[35px] w-full items-center gap-2 rounded-lg px-3 text-[13px] font-medium transition-colors focus-visible:ring-ring/50 focus-visible:ring-2 focus-visible:outline-none'}
+		<aside
+			transition:slide={{ axis: 'x', duration: 250 }}
+			class="bg-card relative shrink-0 overflow-hidden border-l max-md:fixed max-md:top-[54px] max-md:right-0 max-md:bottom-0 max-md:z-30 max-md:max-w-[85vw] max-md:shadow-lg"
+			aria-label="Details for {item.type === 'file' ? item.file.name : item.folder.name}"
+		>
+			<div class="flex h-full w-[280px] flex-col gap-[14px] overflow-y-auto p-[18px]">
+				<!-- Panel header: keeps the close control on the card surface, above the
+				     thumbnail, so it never has to fight the artwork for contrast. -->
+				<div class="flex items-center justify-between">
+					<span class="text-muted-foreground text-[11px] font-semibold tracking-[.07em] uppercase">
+						Details
+					</span>
+					<button
+						type="button"
+						aria-label="Close details"
+						onclick={clearSelection}
+						class="text-muted-foreground hover:text-foreground border-input bg-card hover:bg-secondary focus-visible:ring-ring/50 flex size-7 shrink-0 items-center justify-center rounded-lg border transition-colors focus-visible:ring-2 focus-visible:outline-none"
+					>
+						<XIcon class="size-[15px]" />
+					</button>
+				</div>
+				{#if item.type === 'file'}
+					{@const kind = fileKind(item.file.content_type)}
+					<div class="h-[120px] shrink-0 overflow-hidden rounded-[10px] border">
+						{#key item.file.id}
+							<FileThumbnail file={item.file} />
+						{/key}
+					</div>
+					<div class="flex flex-col gap-1.5">
+						<p class="text-[15px] font-bold break-words" title={item.file.name}>{item.file.name}</p>
+						<div class="text-muted-foreground flex flex-col gap-0.5 font-mono text-[11.5px]">
+							<p>{formatBytes(item.file.size_bytes)} · {kind.label}</p>
+							<p class="break-words">{detailsPath}</p>
+						</div>
+					</div>
+					<div class="flex flex-col gap-1.5 border-t pt-[14px]">
+						<button
+							type="button"
+							class="{actionCls} bg-accent text-accent-foreground hover:bg-accent/80 font-semibold"
+							onclick={() => (shareTarget = { type: 'file', file: item.file })}
+						>
+							<LinkIcon class="size-[15px]" />
+							Share link
+						</button>
+						<a
+							href={api.fileDownloadUrl(item.file.id)}
+							download
+							class="{actionCls} border-input bg-card hover:bg-secondary border"
+						>
+							<DownloadIcon class="size-[15px]" />
+							Download
+						</a>
+						<button
+							type="button"
+							class="{actionCls} border-input bg-card hover:bg-secondary border"
+							onclick={() => requestMove(item)}
+						>
+							<FolderInputIcon class="size-[15px]" />
+							Move to…
+						</button>
+						<button
+							type="button"
+							class="{actionCls} border-input bg-card text-destructive hover:bg-secondary border"
+							onclick={() => requestDelete(item)}
+						>
+							<Trash2Icon class="size-[15px]" />
+							Delete
+						</button>
+					</div>
+				{:else}
+					<div
+						class="bg-secondary flex h-[120px] shrink-0 items-center justify-center overflow-hidden rounded-[10px] border"
+					>
+						<FolderIcon class="text-muted-foreground size-[26px]" />
+					</div>
+					<div class="flex flex-col gap-1.5">
+						<p class="text-[15px] font-bold break-words" title={item.folder.name}>
+							{item.folder.name}
+						</p>
+						<div class="text-muted-foreground flex flex-col gap-0.5 font-mono text-[11.5px]">
+							<p>Folder</p>
+							<p class="break-words">{detailsPath}</p>
+						</div>
+					</div>
+					<div class="flex flex-col gap-1.5 border-t pt-[14px]">
+						<button
+							type="button"
+							class="{actionCls} bg-accent text-accent-foreground hover:bg-accent/80 font-semibold"
+							onclick={() => (shareTarget = { type: 'folder', folder: item.folder })}
+						>
+							<LinkIcon class="size-[15px]" />
+							Share link
+						</button>
+						<button
+							type="button"
+							class="{actionCls} border-input bg-card hover:bg-secondary border"
+							onclick={() => requestMove(item)}
+						>
+							<FolderInputIcon class="size-[15px]" />
+							Move to…
+						</button>
+						<button
+							type="button"
+							class="{actionCls} border-input bg-card text-destructive hover:bg-secondary border"
+							onclick={() => requestDelete(item)}
+						>
+							<Trash2Icon class="size-[15px]" />
+							Delete
+						</button>
+					</div>
+				{/if}
+			</div>
+		</aside>
 	{/if}
 </div>
+
+<!-- Bulk-action bar: floats bottom-center while two or more items are selected.
+     A single selection opens the details slide-over instead, so the two surfaces
+     never show at once, and the bar can't collide with the panel or the header.
+     Escape (existing handler) or ✕ clears the selection. -->
+{#if selectionCount > 1}
+	<div
+		class="bg-card animate-in fade-in slide-in-from-bottom-2 fixed bottom-20 left-1/2 z-30 flex -translate-x-1/2 items-center gap-2 rounded-[13px] border p-1.5 pl-3.5 shadow-lg duration-150 motion-reduce:animate-none md:bottom-6"
+	>
+		<p
+			class="text-[13px] font-medium whitespace-nowrap tabular-nums"
+			role="status"
+			aria-live="polite"
+		>
+			{selectionCount} selected
+		</p>
+		<Separator orientation="vertical" class="mx-1 !h-4" />
+		<Button
+			variant="outline"
+			size="sm"
+			class="border-input bg-card h-8 gap-2 rounded-lg font-medium shadow-none"
+			onclick={moveSelection}
+		>
+			<FolderInputIcon data-icon="inline-start" class="size-[15px]" />
+			<span class="sr-only sm:not-sr-only">Move</span>
+		</Button>
+		<Button
+			variant="outline"
+			size="sm"
+			class="border-input bg-card h-8 gap-2 rounded-lg font-medium shadow-none"
+			onclick={copySelection}
+			disabled={selectedFolders.size > 0}
+			title={selectedFolders.size > 0 ? 'Folders can’t be copied' : undefined}
+		>
+			<CopyIcon data-icon="inline-start" class="size-[15px]" />
+			<span class="sr-only sm:not-sr-only">Copy</span>
+		</Button>
+		<Button
+			variant="outline"
+			size="sm"
+			class="border-input bg-card text-destructive h-8 gap-2 rounded-lg font-medium shadow-none"
+			onclick={deleteSelection}
+		>
+			<Trash2Icon data-icon="inline-start" class="size-[15px]" />
+			<span class="sr-only sm:not-sr-only">Trash</span>
+		</Button>
+		<Button variant="ghost" size="icon-sm" aria-label="Clear selection" onclick={clearSelection}>
+			<XIcon />
+		</Button>
+	</div>
+{/if}
 
 <ShareDialog bind:target={shareTarget} onchanged={refresh} />
 <RenameDialog bind:target={renameTarget} onrenamed={onRenamed} />

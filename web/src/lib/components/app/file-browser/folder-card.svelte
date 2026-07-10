@@ -3,15 +3,17 @@
 	import { cn } from '$lib/utils';
 	import { Checkbox } from '$lib/components/ui/checkbox';
 	import ItemMenu from './item-menu.svelte';
+	import ItemContextMenu from './item-context-menu.svelte';
+	import { goto } from '$app/navigation';
 	import { draggingItems } from './dnd';
 	import FolderIcon from '@lucide/svelte/icons/folder';
 	import Share2Icon from '@lucide/svelte/icons/share-2';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 
-	// Canonical grid representation of a Folder across the app: a tactile tile
-	// with an accent icon chip, name, and a hover lift. Renders the open control
+	// Canonical grid representation of a Folder across the app: a compact 44px
+	// chip row with a muted folder icon and medium name. Renders the open control
 	// as an anchor when `href` is given, otherwise a button driven by `onclick`.
-	// `index` drives the staggered entrance so a grid of these animates in
+	// `index` drives the staggered entrance so a row of these animates in
 	// sequence.
 	//
 	// File-operations affordances are all opt-in via callbacks: the icon chip
@@ -59,6 +61,9 @@
 	} = $props();
 
 	const hasMenu = $derived(!!(onRename && onMove && onDelete));
+
+	// "Open" in the right-click menu mirrors the chip's primary click.
+	const openAction = $derived(onclick ?? (href ? () => goto(href) : undefined));
 
 	let dragging = $state(false);
 	// Depth counter tolerates dragenter/leave firing for descendants, mirroring
@@ -117,88 +122,102 @@
 	const enterDelay = $derived(22 * Math.min(index, 12));
 </script>
 
-<div
-	role="presentation"
-	style="animation-delay: {enterDelay}ms;"
-	draggable={onDragStartItem ? true : undefined}
-	ondragstart={onDragStart}
-	ondragend={onDragEnd}
-	ondragenter={onDragEnter}
-	ondragover={onDragOver}
-	ondragleave={onDragLeave}
-	ondrop={onDrop}
-	class={cn(
-		'group relative flex w-full items-center gap-3 rounded-lg border p-3 transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-150 ease-out',
-		'animate-in fade-in slide-in-from-bottom-1.5 fill-mode-backwards [animation-duration:260ms] motion-reduce:animate-none',
-		dropActive
-			? 'border-primary bg-primary/10'
-			: selected
-				? 'border-primary/50 bg-primary/5'
-				: 'bg-card hover:border-primary/40 hover:bg-accent/40',
-		dragging ? 'opacity-50' : 'hover:-translate-y-px hover:shadow-sm'
-	)}
+<ItemContextMenu
+	item={{ type: 'folder', folder }}
+	onOpen={openAction}
+	{onShare}
+	{onRename}
+	{onMove}
+	{onDelete}
 >
-	<span
-		class="bg-primary/10 text-primary group-hover:bg-primary/15 relative flex size-10 shrink-0 items-center justify-center rounded-md transition-colors"
-	>
-		<FolderIcon class="size-5" />
-		{#if onSelectedChange}
-			<span
-				class={cn(
-					'bg-card absolute inset-0 z-10 flex items-center justify-center rounded-md border',
-					revealCls,
-					(selected || selectionActive) && 'opacity-100',
-					selected && 'border-primary/50'
-				)}
-			>
-				<Checkbox
-					checked={selected}
-					onCheckedChange={(checked) => onSelectedChange(checked === true)}
-					aria-label="Select {folder.name}"
+	{#snippet children(ctxProps)}
+		<div
+			{...ctxProps}
+			role="presentation"
+			style="animation-delay: {enterDelay}ms;"
+			draggable={onDragStartItem ? true : undefined}
+			ondragstart={onDragStart}
+			ondragend={onDragEnd}
+			ondragenter={onDragEnter}
+			ondragover={onDragOver}
+			ondragleave={onDragLeave}
+			ondrop={onDrop}
+			class={cn(
+				'group relative flex h-11 min-w-[150px] items-center gap-2.5 rounded-[10px] border px-3.5 transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-150 ease-out',
+				'animate-in fade-in slide-in-from-bottom-1.5 fill-mode-backwards [animation-duration:260ms] motion-reduce:animate-none',
+				dropActive
+					? 'border-primary bg-primary/10'
+					: selected
+						? 'border-primary ring-primary bg-accent/40 ring-[1.5px]'
+						: 'bg-card hover:border-primary/40 hover:bg-accent/40',
+				dragging ? 'opacity-50' : 'hover:shadow-sm'
+			)}
+		>
+			<span class="text-muted-foreground relative flex size-6 shrink-0 items-center justify-center">
+				<FolderIcon class="size-[15px]" />
+				{#if onSelectedChange}
+					<span
+						class={cn(
+							'bg-card absolute inset-0 z-10 flex items-center justify-center rounded-md border',
+							revealCls,
+							(selected || selectionActive) && 'opacity-100',
+							selected && 'border-primary/50'
+						)}
+					>
+						<Checkbox
+							checked={selected}
+							onCheckedChange={(checked) => onSelectedChange(checked === true)}
+							aria-label="Select {folder.name}"
+						/>
+					</span>
+				{/if}
+			</span>
+
+			{#if href}
+				<a {href} draggable="false" aria-label={folder.name} class={openCls}>
+					<span class="flex items-center gap-1.5">
+						<span class="block truncate text-[13px] font-medium" title={folder.name}>
+							{folder.name}
+						</span>
+						<span class="sr-only">{subtitle}</span>
+						{#if shared}
+							<Share2Icon class="text-muted-foreground size-3 shrink-0" />
+							<span class="sr-only">Shared</span>
+						{/if}
+					</span>
+				</a>
+			{:else}
+				<button type="button" {onclick} aria-label={folder.name} class={openCls}>
+					<span class="flex items-center gap-1.5">
+						<span class="block truncate text-[13px] font-medium" title={folder.name}>
+							{folder.name}
+						</span>
+						<span class="sr-only">{subtitle}</span>
+						{#if shared}
+							<Share2Icon class="text-muted-foreground size-3 shrink-0" />
+							<span class="sr-only">Shared</span>
+						{/if}
+					</span>
+				</button>
+			{/if}
+
+			{#if hasMenu}
+				<span
+					class={cn('relative z-10 shrink-0', revealCls, 'has-[[data-state=open]]:opacity-100')}
+				>
+					<ItemMenu
+						item={{ type: 'folder', folder }}
+						{onShare}
+						onRename={onRename!}
+						onMove={onMove!}
+						onDelete={onDelete!}
+					/>
+				</span>
+			{:else}
+				<ChevronRightIcon
+					class="group-hover:text-muted-foreground size-4 shrink-0 text-transparent transition-colors"
 				/>
-			</span>
-		{/if}
-	</span>
-
-	{#if href}
-		<a {href} draggable="false" aria-label={folder.name} class={openCls}>
-			<span class="block truncate text-sm font-medium" title={folder.name}>{folder.name}</span>
-			<span class="text-muted-foreground flex items-center gap-1 text-xs">
-				{subtitle}
-				{#if shared}
-					<span aria-hidden="true">·</span>
-					<Share2Icon class="size-3" />
-					<span class="sr-only">Shared</span>
-				{/if}
-			</span>
-		</a>
-	{:else}
-		<button type="button" {onclick} aria-label={folder.name} class={openCls}>
-			<span class="block truncate text-sm font-medium" title={folder.name}>{folder.name}</span>
-			<span class="text-muted-foreground flex items-center gap-1 text-xs">
-				{subtitle}
-				{#if shared}
-					<span aria-hidden="true">·</span>
-					<Share2Icon class="size-3" />
-					<span class="sr-only">Shared</span>
-				{/if}
-			</span>
-		</button>
-	{/if}
-
-	{#if hasMenu}
-		<span class={cn('relative z-10 shrink-0', revealCls, 'has-[[data-state=open]]:opacity-100')}>
-			<ItemMenu
-				item={{ type: 'folder', folder }}
-				{onShare}
-				onRename={onRename!}
-				onMove={onMove!}
-				onDelete={onDelete!}
-			/>
-		</span>
-	{:else}
-		<ChevronRightIcon
-			class="group-hover:text-muted-foreground size-4 shrink-0 text-transparent transition-colors"
-		/>
-	{/if}
-</div>
+			{/if}
+		</div>
+	{/snippet}
+</ItemContextMenu>

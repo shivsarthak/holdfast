@@ -88,7 +88,7 @@
 		<p class="truncate text-sm font-medium" title={item.name}>{item.name}</p>
 		<p
 			class={cn(
-				'truncate text-xs',
+				'truncate font-mono text-[10.5px]',
 				item.status === 'error' ? 'text-destructive' : 'text-muted-foreground'
 			)}
 		>

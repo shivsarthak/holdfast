@@ -1,9 +1,7 @@
 <script lang="ts">
-	import * as Sidebar from '$lib/components/ui/sidebar';
 	import { Skeleton } from '$lib/components/ui/skeleton';
 	import { api } from '$lib/api';
 	import { formatBytes } from '$lib/format';
-	import HardDriveIcon from '@lucide/svelte/icons/hard-drive';
 
 	// Live storage readout in the sidebar. The backend reports bytes used but no
 	// capacity (self-hosters own the disk), so this is an honest number, not a
@@ -31,22 +29,29 @@
 			cancelled = true;
 		};
 	});
+
+	// With no quota to divide by, the meter fills toward the next power-of-1024
+	// unit boundary (412 GB → 40% of 1 TB) — derived from the same number the
+	// caption shows, never an invented ceiling.
+	const fillPercent = $derived.by(() => {
+		if (used === null || used <= 0) return 0;
+		let ceiling = 1024; // 1 KB floor so tiny usage still registers.
+		while (ceiling < used) ceiling *= 1024;
+		return Math.max(4, Math.round((used / ceiling) * 100));
+	});
 </script>
 
-<Sidebar.Menu class="group-data-[collapsible=icon]:hidden">
-	<Sidebar.MenuItem>
-		<Sidebar.MenuButton>
-			<HardDriveIcon />
-			<span class="text-muted-foreground truncate">Storage used</span>
-		</Sidebar.MenuButton>
-		<Sidebar.MenuBadge class="font-medium tabular-nums">
-			{#if loading}
-				<Skeleton class="h-3.5 w-12" />
-			{:else if error}
-				<span class="text-muted-foreground">—</span>
-			{:else}
-				{formatBytes(used ?? 0)}
-			{/if}
-		</Sidebar.MenuBadge>
-	</Sidebar.MenuItem>
-</Sidebar.Menu>
+<div class="flex flex-col gap-1.5 px-2 py-1.5 group-data-[collapsible=icon]:hidden">
+	<div class="bg-secondary h-1.5 w-full overflow-hidden rounded-full">
+		<div class="bg-primary h-full rounded-full" style="width: {fillPercent}%"></div>
+	</div>
+	<div class="text-muted-foreground font-mono text-[10.5px]">
+		{#if loading}
+			<Skeleton class="h-3 w-20" />
+		{:else if error}
+			Storage — unavailable
+		{:else}
+			{formatBytes(used ?? 0)} used
+		{/if}
+	</div>
+</div>

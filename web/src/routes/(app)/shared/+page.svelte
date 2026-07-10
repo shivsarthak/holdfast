@@ -1,5 +1,4 @@
 <script lang="ts">
-	import AppHeader from '$lib/components/app/app-header.svelte';
 	import * as Table from '$lib/components/ui/table';
 	import * as Empty from '$lib/components/ui/empty';
 	import * as AlertDialog from '$lib/components/ui/alert-dialog';
@@ -76,9 +75,23 @@
 
 <svelte:head><title>Shared · Cloud</title></svelte:head>
 
-<AppHeader crumbs={[{ label: 'Files', href: '/' }, { label: 'Shared' }]} />
-
-<div class="flex flex-1 flex-col gap-6 p-4 md:p-6">
+<div class="flex flex-1 flex-col gap-4 px-4 py-5 md:px-6">
+	<div class="flex flex-wrap items-center justify-between gap-3">
+		<div class="min-w-0">
+			<h1 class="text-[19px] font-semibold tracking-tight">Shared links</h1>
+			<p class="text-muted-foreground truncate text-[12.5px]">
+				Every public link you've created — revoking one kills access instantly.
+			</p>
+		</div>
+		{#if links !== null && links.length > 0}
+			<span
+				class="bg-accent text-accent-foreground inline-flex h-[21px] shrink-0 items-center rounded-full px-2 text-[11px] font-semibold"
+				role="status"
+			>
+				{links.length} active
+			</span>
+		{/if}
+	</div>
 	{#if loadError}
 		<Empty.Root>
 			<Empty.Header>
@@ -105,55 +118,54 @@
 			</Empty.Content>
 		</Empty.Root>
 	{:else}
-		{#if links !== null}
-			<p class="text-muted-foreground text-sm" role="status">
-				{links.length} active {links.length === 1 ? 'link' : 'links'} · anyone with a link can view and
-				download
-			</p>
-		{/if}
-		<div class="overflow-hidden rounded-md border">
+		<div class="bg-card overflow-hidden rounded-[11px] border">
 			<Table.Root>
 				<Table.Header>
-					<Table.Row class="bg-muted/50 hover:bg-muted/50">
-						<Table.Head>Name</Table.Head>
-						<Table.Head class="hidden w-28 sm:table-cell">Type</Table.Head>
-						<Table.Head class="hidden w-36 md:table-cell">Shared on</Table.Head>
-						<Table.Head class="w-0 text-right"><span class="sr-only">Link actions</span></Table.Head
+					<Table.Row class="hover:bg-transparent">
+						<Table.Head
+							class="text-muted-foreground h-10 text-[11px] font-semibold tracking-[.06em] uppercase"
 						>
+							Name
+						</Table.Head>
+						<Table.Head
+							class="text-muted-foreground hidden h-10 w-56 text-[11px] font-semibold tracking-[.06em] uppercase lg:table-cell"
+						>
+							Link
+						</Table.Head>
+						<Table.Head
+							class="text-muted-foreground hidden h-10 w-32 text-[11px] font-semibold tracking-[.06em] uppercase md:table-cell"
+						>
+							Shared
+						</Table.Head>
+						<Table.Head class="h-10 w-0 text-right">
+							<span class="sr-only">Link actions</span>
+						</Table.Head>
 					</Table.Row>
 				</Table.Header>
 				<Table.Body>
 					{#if links === null}
 						{#each Array(4), i (i)}
-							<Table.Row>
+							<Table.Row class="h-[48px]">
 								<Table.Cell>
 									<span class="flex items-center gap-3">
 										<Skeleton class="size-7" />
 										<Skeleton class="h-4 w-48" />
 									</span>
 								</Table.Cell>
-								<Table.Cell class="hidden sm:table-cell"><Skeleton class="h-4 w-12" /></Table.Cell>
+								<Table.Cell class="hidden lg:table-cell"><Skeleton class="h-4 w-40" /></Table.Cell>
 								<Table.Cell class="hidden md:table-cell"><Skeleton class="h-4 w-20" /></Table.Cell>
 								<Table.Cell></Table.Cell>
 							</Table.Row>
 						{/each}
 					{:else}
 						{#each links as link (link.id)}
-							<Table.Row>
+							<Table.Row class="h-[48px]">
 								<Table.Cell>
 									<span class="flex items-center gap-3">
 										{#if link.target_type === 'folder'}
-											<span
-												class="bg-primary/10 text-primary flex size-7 shrink-0 items-center justify-center rounded-md"
-											>
-												<FolderIcon class="size-4" />
-											</span>
+											<FolderIcon class="text-muted-foreground size-[15px] shrink-0" />
 										{:else}
-											<span
-												class="text-muted-foreground flex size-7 shrink-0 items-center justify-center"
-											>
-												<FileIcon class="size-4" />
-											</span>
+											<FileIcon class="text-muted-foreground size-[15px] shrink-0" />
 										{/if}
 										<span class="flex min-w-0 flex-col">
 											<span class="flex items-center gap-2">
@@ -168,7 +180,10 @@
 													<span class="truncate font-medium">{link.target_name}</span>
 												{/if}
 												{#if !link.target_available}
-													<Badge variant="outline" class="text-muted-foreground shrink-0">
+													<Badge
+														variant="secondary"
+														class="text-muted-foreground h-[21px] shrink-0 rounded-full px-2 text-[11px] font-semibold"
+													>
 														In Trash
 													</Badge>
 												{/if}
@@ -181,51 +196,59 @@
 										</span>
 									</span>
 								</Table.Cell>
-								<Table.Cell class="text-muted-foreground hidden sm:table-cell">
-									{link.target_type === 'folder' ? 'Folder' : 'File'}
+								<Table.Cell class="hidden max-w-56 lg:table-cell">
+									<span
+										class="text-muted-foreground block truncate font-mono text-[11px]"
+										title={link.url}
+									>
+										{link.url}
+									</span>
 								</Table.Cell>
 								<Table.Cell
-									class="text-muted-foreground hidden md:table-cell"
+									class="text-muted-foreground hidden font-mono text-xs md:table-cell"
 									title={formatDateTime(link.created_at)}
 								>
 									{formatDate(link.created_at)}
 								</Table.Cell>
 								<Table.Cell class="text-right whitespace-nowrap">
-									<Button
-										variant="ghost"
-										size="icon-sm"
-										class="text-muted-foreground"
-										aria-label={copiedId === link.id
-											? 'Copied'
-											: `Copy link to ${link.target_name}`}
-										onclick={() => copy(link)}
-									>
-										{#if copiedId === link.id}
-											<CheckIcon class="text-primary" />
-										{:else}
-											<CopyIcon />
-										{/if}
-									</Button>
-									<Button
-										variant="ghost"
-										size="icon-sm"
-										class="text-muted-foreground"
-										href={link.url}
-										target="_blank"
-										rel="noopener"
-										aria-label={`Open share page for ${link.target_name}`}
-									>
-										<ExternalLinkIcon />
-									</Button>
-									<Button
-										variant="ghost"
-										size="icon-sm"
-										class="text-destructive hover:text-destructive"
-										aria-label={`Revoke link to ${link.target_name}`}
-										onclick={() => (revokeTarget = link)}
-									>
-										<Link2OffIcon />
-									</Button>
+									<span class="inline-flex items-center justify-end gap-1.5">
+										<Button
+											variant="ghost"
+											class="border-input bg-card h-[29px] gap-2 rounded-lg border px-2.5 text-xs font-medium"
+											aria-label={copiedId === link.id
+												? 'Copied'
+												: `Copy link to ${link.target_name}`}
+											onclick={() => copy(link)}
+										>
+											{#if copiedId === link.id}
+												<CheckIcon class="text-primary size-[15px]" />
+												Copied
+											{:else}
+												<CopyIcon class="size-[15px]" />
+												Copy
+											{/if}
+										</Button>
+										<Button
+											variant="ghost"
+											size="icon-sm"
+											class="text-muted-foreground size-[29px] rounded-lg"
+											href={link.url}
+											target="_blank"
+											rel="noopener"
+											aria-label={`Open share page for ${link.target_name}`}
+										>
+											<ExternalLinkIcon class="size-[15px]" />
+										</Button>
+										<Button
+											variant="ghost"
+											class="text-destructive hover:text-destructive h-[29px] rounded-lg px-2.5 text-xs font-medium"
+											aria-label={`Revoke link to ${link.target_name}`}
+											onclick={() => (revokeTarget = link)}
+										>
+											<Link2OffIcon class="size-[15px]" />
+											Revoke
+										</Button>
+									</span>
 								</Table.Cell>
 							</Table.Row>
 						{/each}

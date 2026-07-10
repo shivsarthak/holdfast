@@ -1,14 +1,18 @@
 <script lang="ts">
 	import { api, type ListedFile } from '$lib/api';
+	import { cn } from '$lib/utils';
 	import { fileKind } from './file-kind';
+	import ImageIcon from '@lucide/svelte/icons/image';
+	import PlayIcon from '@lucide/svelte/icons/play';
 
-	// The preview area of a grid tile. We ask the backend for a preview for every
-	// file — it returns a real raster thumbnail when it can (images always;
-	// video/PDF when ffmpeg/poppler are present) and a rendered type-placeholder
-	// otherwise — so the grid reads as one consistent system instead of mixing
-	// real thumbnails with ad-hoc icons. Only a genuine 404 (preview never
-	// generated) falls through to the local type icon. Parent grids key each tile
-	// by file id, so this component's state resets when the tile is reused.
+	// The preview area of a grid tile. Images ask the backend for a real raster
+	// thumbnail; every other kind renders the design's placeholder directly — a
+	// blue gradient with a white glyph for images, the same gradient shifted to
+	// hue 290 with a play glyph for video, and a quiet `bg-secondary` type icon
+	// for everything else. (The backend can also render type-placeholder tiles,
+	// but the local ones are the design language, so non-images never fetch.)
+	// Parent grids key each tile by file id, so this component's state resets
+	// when the tile is reused.
 	let { file }: { file: ListedFile } = $props();
 
 	const kind = $derived(fileKind(file.content_type));
@@ -16,10 +20,26 @@
 	let loaded = $state(false);
 
 	const Icon = $derived(kind.icon);
+	const media = $derived(
+		file.content_type.startsWith('image/')
+			? 'image'
+			: file.content_type.startsWith('video/')
+				? 'video'
+				: 'other'
+	);
 </script>
 
-<div class="bg-muted/60 relative flex h-full w-full items-center justify-center overflow-hidden">
-	{#if !failed}
+<div
+	class={cn(
+		'relative flex h-full w-full items-center justify-center overflow-hidden',
+		media === 'image' &&
+			'[background:linear-gradient(140deg,oklch(.78_.08_250),oklch(.6_.12_250))]',
+		media === 'video' &&
+			'[background:linear-gradient(140deg,oklch(.78_.08_290),oklch(.6_.12_290))]',
+		media === 'other' && 'bg-secondary'
+	)}
+>
+	{#if media === 'image' && !failed}
 		<img
 			src={api.filePreviewUrl(file.id)}
 			alt=""
@@ -32,9 +52,15 @@
 			onerror={() => (failed = true)}
 		/>
 	{/if}
-	{#if failed || !loaded}
-		<div class="text-muted-foreground/70 absolute inset-0 flex items-center justify-center">
-			<Icon class="size-8" />
+	{#if media !== 'image' || failed || !loaded}
+		<div class="absolute inset-0 flex items-center justify-center">
+			{#if media === 'image'}
+				<ImageIcon class="size-[26px] text-white/90" />
+			{:else if media === 'video'}
+				<PlayIcon class="size-[26px] fill-white/90 text-white/90" />
+			{:else}
+				<Icon class="text-muted-foreground size-[26px]" />
+			{/if}
 		</div>
 	{/if}
 </div>

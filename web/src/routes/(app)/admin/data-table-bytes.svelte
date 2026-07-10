@@ -4,5 +4,6 @@
 	let { bytes }: { bytes: number } = $props();
 </script>
 
-<span class="text-muted-foreground block text-right text-sm tabular-nums">{formatBytes(bytes)}</span
+<span class="text-muted-foreground block text-right font-mono text-[11px]"
+	>{formatBytes(bytes)}</span
 >

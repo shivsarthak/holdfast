@@ -1,5 +1,4 @@
 <script lang="ts">
-	import AppHeader from '$lib/components/app/app-header.svelte';
 	import * as Table from '$lib/components/ui/table';
 	import * as Empty from '$lib/components/ui/empty';
 	import * as AlertDialog from '$lib/components/ui/alert-dialog';
@@ -7,6 +6,7 @@
 	import { Skeleton } from '$lib/components/ui/skeleton';
 	import { Spinner } from '$lib/components/ui/spinner';
 	import { api, type FolderContents } from '$lib/api';
+	import { formatBytes } from '$lib/format';
 	import { toast } from 'svelte-sonner';
 	import Trash2Icon from '@lucide/svelte/icons/trash-2';
 	import FileIcon from '@lucide/svelte/icons/file';
@@ -71,14 +71,26 @@
 
 <svelte:head><title>Trash · Cloud</title></svelte:head>
 
-<AppHeader crumbs={[{ label: 'Files', href: '/' }, { label: 'Trash' }]}>
-	{#snippet actions()}
+<div class="flex flex-1 flex-col gap-4 px-4 py-5 md:px-6">
+	<!-- Page header row: title left, Empty-trash ghost-danger action right. -->
+	<div class="flex items-center justify-between gap-3">
+		<div class="flex flex-col gap-0.5">
+			<h1 class="text-[19px] font-semibold">Trash</h1>
+			<p class="text-muted-foreground text-[13px]">
+				Restore items, or empty the trash to delete them for good.
+			</p>
+		</div>
 		<AlertDialog.Root bind:open={emptyOpen}>
 			<!-- disabled must live on the Trigger: its child props include a
 			     `disabled` key that would clobber one set on the Button. -->
 			<AlertDialog.Trigger disabled={isEmpty || !!loadError}>
 				{#snippet child({ props })}
-					<Button variant="outline" size="sm" {...props}>
+					<Button
+						variant="ghost"
+						size="sm"
+						class="border-input bg-card text-destructive hover:text-destructive h-8 gap-2 rounded-lg border font-medium"
+						{...props}
+					>
 						<Trash2Icon data-icon="inline-start" />
 						Empty trash
 					</Button>
@@ -105,57 +117,92 @@
 				</AlertDialog.Footer>
 			</AlertDialog.Content>
 		</AlertDialog.Root>
-	{/snippet}
-</AppHeader>
+	</div>
 
-<div class="flex flex-1 flex-col gap-6 p-4 md:p-6">
 	{#if loadError}
 		<Empty.Root>
 			<Empty.Header>
-				<Empty.Media variant="icon"><Trash2Icon /></Empty.Media>
-				<Empty.Title>Couldn't load trash</Empty.Title>
-				<Empty.Description>{loadError}</Empty.Description>
+				<Empty.Media variant="icon" class="text-muted-foreground bg-secondary">
+					<Trash2Icon />
+				</Empty.Media>
+				<Empty.Title class="font-semibold">Couldn't load trash</Empty.Title>
+				<Empty.Description class="text-muted-foreground">{loadError}</Empty.Description>
 			</Empty.Header>
 			<Empty.Content>
-				<Button variant="outline" onclick={load}>Retry</Button>
+				<Button
+					variant="ghost"
+					size="sm"
+					class="border-input bg-card h-8 gap-2 rounded-lg border font-medium"
+					onclick={load}
+				>
+					Retry
+				</Button>
 			</Empty.Content>
 		</Empty.Root>
 	{:else if isEmpty}
 		<Empty.Root>
 			<Empty.Header>
-				<Empty.Media variant="icon"><Trash2Icon /></Empty.Media>
-				<Empty.Title>Trash is empty</Empty.Title>
-				<Empty.Description>Deleted files and folders will appear here.</Empty.Description>
+				<Empty.Media variant="icon" class="text-muted-foreground bg-secondary">
+					<Trash2Icon />
+				</Empty.Media>
+				<Empty.Title class="font-semibold">Trash is empty</Empty.Title>
+				<Empty.Description class="text-muted-foreground">
+					Deleted files and folders will appear here.
+				</Empty.Description>
 			</Empty.Header>
 		</Empty.Root>
 	{:else}
-		<div class="border">
+		<div class="bg-card overflow-hidden rounded-[11px] border">
 			<Table.Root>
 				<Table.Header>
-					<Table.Row>
-						<Table.Head>Name</Table.Head>
-						<Table.Head class="w-0 text-right">Actions</Table.Head>
+					<Table.Row class="hover:bg-transparent">
+						<Table.Head
+							class="text-muted-foreground h-[34px] text-[11px] font-semibold tracking-[.06em] uppercase"
+						>
+							Name
+						</Table.Head>
+						<Table.Head
+							class="text-muted-foreground h-[34px] w-28 text-right text-[11px] font-semibold tracking-[.06em] uppercase"
+						>
+							Size
+						</Table.Head>
+						<Table.Head
+							class="text-muted-foreground h-[34px] w-0 text-right text-[11px] font-semibold tracking-[.06em] uppercase"
+						>
+							Actions
+						</Table.Head>
 					</Table.Row>
 				</Table.Header>
 				<Table.Body>
 					{#if contents === null}
 						{#each Array(3), i (i)}
-							<Table.Row>
+							<Table.Row class="h-[44px]">
 								<Table.Cell><Skeleton class="h-4 w-48" /></Table.Cell>
+								<Table.Cell class="py-1.5 text-right">
+									<Skeleton class="ml-auto h-3 w-12" />
+								</Table.Cell>
 								<Table.Cell></Table.Cell>
 							</Table.Row>
 						{/each}
 					{:else}
 						{#each contents.folders as folder (folder.id)}
-							<Table.Row>
+							<Table.Row class="h-[44px]">
 								<Table.Cell>
 									<span class="flex items-center gap-3">
 										<FolderIcon class="text-muted-foreground size-4 shrink-0" />
 										<span class="truncate font-medium">{folder.name}</span>
 									</span>
 								</Table.Cell>
-								<Table.Cell class="text-right">
-									<Button variant="ghost" size="sm" onclick={() => restoreFolder(folder.id)}>
+								<Table.Cell class="text-muted-foreground text-right font-mono text-[11px]">
+									—
+								</Table.Cell>
+								<Table.Cell class="py-1.5 text-right">
+									<Button
+										variant="ghost"
+										size="sm"
+										class="border-input bg-card h-[29px] gap-2 rounded-lg border font-medium"
+										onclick={() => restoreFolder(folder.id)}
+									>
 										<RotateCcwIcon data-icon="inline-start" />
 										Restore
 									</Button>
@@ -163,15 +210,23 @@
 							</Table.Row>
 						{/each}
 						{#each contents.files as file (file.id)}
-							<Table.Row>
+							<Table.Row class="h-[44px]">
 								<Table.Cell>
 									<span class="flex items-center gap-3">
 										<FileIcon class="text-muted-foreground size-4 shrink-0" />
 										<span class="truncate font-medium">{file.name}</span>
 									</span>
 								</Table.Cell>
-								<Table.Cell class="text-right">
-									<Button variant="ghost" size="sm" onclick={() => restoreFile(file.id)}>
+								<Table.Cell class="text-muted-foreground text-right font-mono text-[11px]">
+									{formatBytes(file.size_bytes)}
+								</Table.Cell>
+								<Table.Cell class="py-1.5 text-right">
+									<Button
+										variant="ghost"
+										size="sm"
+										class="border-input bg-card h-[29px] gap-2 rounded-lg border font-medium"
+										onclick={() => restoreFile(file.id)}
+									>
 										<RotateCcwIcon data-icon="inline-start" />
 										Restore
 									</Button>

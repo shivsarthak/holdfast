@@ -82,7 +82,7 @@
 </script>
 
 <Dialog.Root {open} {onOpenChange}>
-	<Dialog.Content>
+	<Dialog.Content class="rounded-xl">
 		<form onsubmit={submit}>
 			<Dialog.Header>
 				<Dialog.Title>Rename {target?.type === 'folder' ? 'folder' : 'file'}</Dialog.Title>
