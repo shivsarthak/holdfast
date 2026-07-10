@@ -47,8 +47,8 @@
 			</p>
 		</div>
 		<Button variant="outline" size="icon" onclick={toggleMode} aria-label="Toggle theme">
-			<SunIcon class="size-4 dark:hidden" />
-			<MoonIcon class="hidden size-4 dark:block" />
+			<SunIcon class="dark:hidden" />
+			<MoonIcon class="hidden dark:block" />
 		</Button>
 	</header>
 

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { ManagedUser } from '$lib/api';
 	import * as Avatar from '$lib/components/ui/avatar';
+	import { Badge } from '$lib/components/ui/badge';
 	import { session } from '$lib/stores/session.svelte';
 
 	let { user }: { user: ManagedUser } = $props();
@@ -16,8 +17,6 @@
 	</Avatar.Root>
 	<span class="min-w-0 truncate font-medium">{user.username}</span>
 	{#if isYou}
-		<span class="text-muted-foreground rounded border px-1.5 py-0.5 text-[10px] leading-none">
-			You
-		</span>
+		<Badge variant="outline">You</Badge>
 	{/if}
 </div>

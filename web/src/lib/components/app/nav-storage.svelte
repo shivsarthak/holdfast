@@ -1,4 +1,5 @@
 <script lang="ts">
+	import * as Sidebar from '$lib/components/ui/sidebar';
 	import { Skeleton } from '$lib/components/ui/skeleton';
 	import { api } from '$lib/api';
 	import { formatBytes } from '$lib/format';
@@ -32,11 +33,13 @@
 	});
 </script>
 
-<div class="px-2 pb-1 group-data-[collapsible=icon]:hidden">
-	<div class="bg-sidebar-accent/40 flex items-center gap-2 rounded-md border px-2.5 py-2 text-xs">
-		<HardDriveIcon class="text-muted-foreground size-3.5 shrink-0" />
-		<span class="text-muted-foreground truncate">Storage used</span>
-		<span class="ml-auto shrink-0 font-medium tabular-nums">
+<Sidebar.Menu class="group-data-[collapsible=icon]:hidden">
+	<Sidebar.MenuItem>
+		<Sidebar.MenuButton>
+			<HardDriveIcon />
+			<span class="text-muted-foreground truncate">Storage used</span>
+		</Sidebar.MenuButton>
+		<Sidebar.MenuBadge class="font-medium tabular-nums">
 			{#if loading}
 				<Skeleton class="h-3.5 w-12" />
 			{:else if error}
@@ -44,6 +47,6 @@
 			{:else}
 				{formatBytes(used ?? 0)}
 			{/if}
-		</span>
-	</div>
-</div>
+		</Sidebar.MenuBadge>
+	</Sidebar.MenuItem>
+</Sidebar.Menu>

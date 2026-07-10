@@ -9,7 +9,7 @@
 	import { createSvelteTable, FlexRender } from '$lib/components/ui/data-table';
 	import type { Column } from '@tanstack/table-core';
 	import * as Table from '$lib/components/ui/table';
-	import { Input } from '$lib/components/ui/input';
+	import * as InputGroup from '$lib/components/ui/input-group';
 	import { cn } from '$lib/utils';
 	import SearchIcon from '@lucide/svelte/icons/search';
 
@@ -61,18 +61,17 @@
 
 <div class="flex w-full flex-col gap-4">
 	<div class="flex items-center justify-between gap-2">
-		<div class="relative w-full max-w-xs">
-			<SearchIcon
-				class="text-muted-foreground pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2"
-			/>
-			<Input
+		<InputGroup.Root class="w-full max-w-xs">
+			<InputGroup.Addon>
+				<SearchIcon />
+			</InputGroup.Addon>
+			<InputGroup.Input
 				placeholder="Filter users…"
 				value={globalFilter}
 				oninput={(e) => (globalFilter = e.currentTarget.value)}
-				class="ps-8"
 				aria-label="Filter users by name or role"
 			/>
-		</div>
+		</InputGroup.Root>
 		<p class="text-muted-foreground text-sm whitespace-nowrap" role="status" aria-live="polite">
 			{rowCount}
 			{rowCount === 1 ? 'user' : 'users'}

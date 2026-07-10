@@ -1,5 +1,6 @@
 <script lang="ts">
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
+	import { cn } from '$lib/utils';
 	import { Button } from '$lib/components/ui/button';
 	import { api, type Folder, type ListedFile } from '$lib/api';
 	import PencilIcon from '@lucide/svelte/icons/pencil';
@@ -42,7 +43,7 @@
 			<Button
 				variant="ghost"
 				size="icon-sm"
-				class="text-muted-foreground hover:text-foreground {className ?? ''}"
+				class={cn('text-muted-foreground', className)}
 				aria-label="Actions for {name}"
 				{...props}
 			>

@@ -532,16 +532,20 @@
 						{/snippet}
 					</DropdownMenu.Trigger>
 					<DropdownMenu.Content align="end" class="w-44">
-						<DropdownMenu.Label>Sort files by</DropdownMenu.Label>
-						<DropdownMenu.RadioGroup bind:value={sortKey}>
-							<DropdownMenu.RadioItem value="name">Name</DropdownMenu.RadioItem>
-							<DropdownMenu.RadioItem value="size">Size</DropdownMenu.RadioItem>
-						</DropdownMenu.RadioGroup>
+						<DropdownMenu.Group>
+							<DropdownMenu.Label>Sort files by</DropdownMenu.Label>
+							<DropdownMenu.RadioGroup bind:value={sortKey}>
+								<DropdownMenu.RadioItem value="name">Name</DropdownMenu.RadioItem>
+								<DropdownMenu.RadioItem value="size">Size</DropdownMenu.RadioItem>
+							</DropdownMenu.RadioGroup>
+						</DropdownMenu.Group>
 						<DropdownMenu.Separator />
-						<DropdownMenu.RadioGroup bind:value={sortDir}>
-							<DropdownMenu.RadioItem value="asc">Ascending</DropdownMenu.RadioItem>
-							<DropdownMenu.RadioItem value="desc">Descending</DropdownMenu.RadioItem>
-						</DropdownMenu.RadioGroup>
+						<DropdownMenu.Group>
+							<DropdownMenu.RadioGroup bind:value={sortDir}>
+								<DropdownMenu.RadioItem value="asc">Ascending</DropdownMenu.RadioItem>
+								<DropdownMenu.RadioItem value="desc">Descending</DropdownMenu.RadioItem>
+							</DropdownMenu.RadioGroup>
+						</DropdownMenu.Group>
 					</DropdownMenu.Content>
 				</DropdownMenu.Root>
 			{/if}
@@ -580,10 +584,7 @@
 		{#if view === 'grid'}
 			<div class="flex flex-col gap-3">
 				<Skeleton class="h-4 w-20" />
-				<div
-					class="grid gap-3"
-					style="grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));"
-				>
+				<div class="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-3">
 					{#each Array(4), i (i)}
 						<Skeleton class="h-[68px] w-full" />
 					{/each}
@@ -591,10 +592,7 @@
 			</div>
 			<div class="flex flex-col gap-3">
 				<Skeleton class="h-4 w-16" />
-				<div
-					class="grid gap-3"
-					style="grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));"
-				>
+				<div class="grid grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-3">
 					{#each Array(8), i (i)}
 						<div class="flex flex-col border">
 							<Skeleton class="aspect-[4/3] w-full rounded-none" />
@@ -649,10 +647,7 @@
 							{sortedFolders.length}
 						</span>
 					</h2>
-					<div
-						class="grid gap-3"
-						style="grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));"
-					>
+					<div class="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-3">
 						{#each sortedFolders as folder, i (folder.id)}
 							<FolderCard
 								{folder}
@@ -682,10 +677,7 @@
 							{sortedFiles.length}
 						</span>
 					</h2>
-					<div
-						class="grid gap-3"
-						style="grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));"
-					>
+					<div class="grid grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-3">
 						{#each sortedFiles as file, i (file.id)}
 							<FileCard
 								{file}

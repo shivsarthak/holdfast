@@ -3,6 +3,7 @@
 	import * as Breadcrumb from '$lib/components/ui/breadcrumb';
 	import { Separator } from '$lib/components/ui/separator';
 	import { draggingItems } from '$lib/components/app/file-browser/dnd';
+	import { cn } from '$lib/utils';
 	import type { Snippet } from 'svelte';
 
 	export interface Crumb {
@@ -61,11 +62,10 @@
 					{:else if crumb.href}
 						<span
 							role="presentation"
-							class={crumb.dropId && dropCrumbId === crumb.dropId
-								? 'bg-primary/10 text-primary -mx-1.5 -my-1 rounded-md px-1.5 py-1'
-								: crumb.dropId
-									? '-mx-1.5 -my-1 rounded-md px-1.5 py-1'
-									: undefined}
+							class={cn(
+								crumb.dropId && '-mx-1.5 -my-1 rounded-md px-1.5 py-1',
+								crumb.dropId && dropCrumbId === crumb.dropId && 'bg-primary/10 text-primary'
+							)}
 							ondragover={crumb.dropId
 								? (event: DragEvent) => crumbDragOver(event, crumb.dropId!)
 								: undefined}

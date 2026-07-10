@@ -4,6 +4,7 @@
 	import * as Card from '$lib/components/ui/card';
 	import * as Field from '$lib/components/ui/field';
 	import * as Alert from '$lib/components/ui/alert';
+	import * as InputGroup from '$lib/components/ui/input-group';
 	import { Input } from '$lib/components/ui/input';
 	import { Button } from '$lib/components/ui/button';
 	import { Spinner } from '$lib/components/ui/spinner';
@@ -149,32 +150,32 @@
 							</Field.Field>
 
 							<Field.Field data-invalid={passwordError ? true : undefined}>
-								<div class="flex items-center justify-between">
-									<Field.FieldLabel for="password">Password</Field.FieldLabel>
-									<button
-										type="button"
-										class="text-muted-foreground hover:text-foreground flex items-center gap-1 text-sm transition-colors"
-										onclick={() => (showPassword = !showPassword)}
-										aria-pressed={showPassword}
-									>
-										{#if showPassword}
-											<EyeOffIcon class="size-3.5" />
-											Hide
-										{:else}
-											<EyeIcon class="size-3.5" />
-											Show
-										{/if}
-									</button>
-								</div>
-								<Input
-									id="password"
-									name="password"
-									type={showPassword ? 'text' : 'password'}
-									bind:value={password}
-									autocomplete="new-password"
-									required
-									aria-invalid={passwordError ? true : undefined}
-								/>
+								<Field.FieldLabel for="password">Password</Field.FieldLabel>
+								<InputGroup.Root>
+									<InputGroup.Input
+										id="password"
+										name="password"
+										type={showPassword ? 'text' : 'password'}
+										bind:value={password}
+										autocomplete="new-password"
+										required
+										aria-invalid={passwordError ? true : undefined}
+									/>
+									<InputGroup.Addon align="inline-end">
+										<InputGroup.Button
+											size="icon-xs"
+											onclick={() => (showPassword = !showPassword)}
+											aria-pressed={showPassword}
+											aria-label={showPassword ? 'Hide password' : 'Show password'}
+										>
+											{#if showPassword}
+												<EyeOffIcon />
+											{:else}
+												<EyeIcon />
+											{/if}
+										</InputGroup.Button>
+									</InputGroup.Addon>
+								</InputGroup.Root>
 								{#if passwordError}
 									<Field.FieldError>{passwordError}</Field.FieldError>
 								{:else}

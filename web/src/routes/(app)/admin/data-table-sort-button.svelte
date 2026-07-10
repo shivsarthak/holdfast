@@ -16,7 +16,7 @@
 <Button
 	variant="ghost"
 	size="sm"
-	class="text-muted-foreground hover:text-foreground -ms-2.5 h-8 text-xs font-medium data-[state=open]:bg-accent"
+	class="-ms-2.5"
 	onclick={() => column.toggleSorting(sorted === 'asc')}
 >
 	{label}
@@ -25,6 +25,6 @@
 	{:else if sorted === 'desc'}
 		<ChevronDownIcon data-icon="inline-end" />
 	{:else}
-		<ChevronsUpDownIcon data-icon="inline-end" class="text-muted-foreground" />
+		<ChevronsUpDownIcon data-icon="inline-end" />
 	{/if}
 </Button>

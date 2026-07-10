@@ -1,8 +1,11 @@
 <script lang="ts">
 	import type { UploadItem } from '$lib/stores/uploads.svelte';
+	import { cn } from '$lib/utils';
 	import { fileKind } from './file-kind';
 	import { formatBytes } from '$lib/format';
 	import { Button } from '$lib/components/ui/button';
+	import { Progress } from '$lib/components/ui/progress';
+	import { Spinner } from '$lib/components/ui/spinner';
 	import PauseIcon from '@lucide/svelte/icons/pause';
 	import PlayIcon from '@lucide/svelte/icons/play';
 	import XIcon from '@lucide/svelte/icons/x';
@@ -63,14 +66,19 @@
 
 <div class="flex items-center gap-3 px-3 py-2.5" data-status={item.status}>
 	<span
-		class="text-muted-foreground flex size-8 shrink-0 items-center justify-center"
-		class:text-primary={item.status === 'done'}
-		class:text-destructive={item.status === 'error'}
+		class={cn(
+			'text-muted-foreground flex size-8 shrink-0 items-center justify-center',
+			item.status === 'done' && 'text-primary',
+			item.status === 'error' && 'text-destructive'
+		)}
 	>
 		{#if item.status === 'done'}
 			<CheckIcon class="size-4" />
 		{:else if item.status === 'error'}
 			<TriangleAlertIcon class="size-4" />
+		{:else if item.status === 'queued'}
+			<!-- A waiting upload reads as pending, not stalled. -->
+			<Spinner class="size-4" />
 		{:else}
 			<Icon class="size-4" />
 		{/if}
@@ -79,30 +87,23 @@
 	<div class="min-w-0 flex-1">
 		<p class="truncate text-sm font-medium" title={item.name}>{item.name}</p>
 		<p
-			class="truncate text-xs"
-			class:text-destructive={item.status === 'error'}
-			class:text-muted-foreground={item.status !== 'error'}
+			class={cn(
+				'truncate text-xs',
+				item.status === 'error' ? 'text-destructive' : 'text-muted-foreground'
+			)}
 		>
 			{statusLabel}
 		</p>
 
 		{#if item.status !== 'done' && item.status !== 'error'}
-			<div
-				class="bg-muted mt-1.5 h-1 w-full overflow-hidden rounded-full"
-				role="progressbar"
-				aria-valuemin={0}
-				aria-valuemax={100}
-				aria-valuenow={percent}
+			<Progress
+				value={percent}
+				class={cn(
+					'mt-1.5 h-1',
+					item.status === 'paused' && '**:data-[slot=progress-indicator]:bg-muted-foreground'
+				)}
 				aria-label="Upload progress for {item.name}"
-			>
-				<div
-					class="h-full rounded-full transition-[width] duration-200 ease-out motion-reduce:transition-none"
-					class:bg-primary={item.status === 'uploading' || item.status === 'queued'}
-					class:bg-muted-foreground={item.status === 'paused'}
-					class:progress-indeterminate={item.status === 'queued'}
-					style="width: {item.status === 'queued' ? 100 : percent}%"
-				></div>
-			</div>
+			/>
 		{/if}
 	</div>
 
@@ -140,7 +141,7 @@
 			<Button
 				variant="ghost"
 				size="icon-sm"
-				class="text-muted-foreground hover:text-foreground"
+				class="text-muted-foreground"
 				onclick={() => oncancel(item.id)}
 				aria-label="Cancel upload of {item.name}"
 			>
@@ -149,29 +150,3 @@
 		{/if}
 	</div>
 </div>
-
-<style>
-	/* Queued rows show an indeterminate sweep so a waiting upload reads as pending
-	   rather than stalled. Suppressed under reduced motion, where the full-width
-	   muted bar alone signals "waiting". */
-	.progress-indeterminate {
-		background: linear-gradient(90deg, transparent 0%, var(--color-primary) 50%, transparent 100%);
-		background-size: 40% 100%;
-		background-repeat: no-repeat;
-		animation: progress-sweep 1.4s ease-in-out infinite;
-	}
-	@keyframes progress-sweep {
-		0% {
-			background-position: -40% 0;
-		}
-		100% {
-			background-position: 140% 0;
-		}
-	}
-	@media (prefers-reduced-motion: reduce) {
-		.progress-indeterminate {
-			animation: none;
-			background: var(--color-muted-foreground);
-		}
-	}
-</style>

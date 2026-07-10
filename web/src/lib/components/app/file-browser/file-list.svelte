@@ -1,5 +1,6 @@
 <script lang="ts">
 	import * as Table from '$lib/components/ui/table';
+	import { cn } from '$lib/utils';
 	import { Button } from '$lib/components/ui/button';
 	import { Checkbox } from '$lib/components/ui/checkbox';
 	import ItemMenu from './item-menu.svelte';
@@ -132,9 +133,7 @@
 		<Button
 			variant="ghost"
 			size="sm"
-			class="text-muted-foreground hover:text-foreground h-8 text-xs font-medium {alignRight
-				? ''
-				: '-ms-2.5'}"
+			class={cn(!alignRight && '-ms-2.5')}
 			onclick={() => toggleSort(key)}
 		>
 			{label}
@@ -143,7 +142,7 @@
 			{:else if sortKey === key && sortDir === 'desc'}
 				<ChevronDownIcon data-icon="inline-end" />
 			{:else}
-				<ChevronsUpDownIcon data-icon="inline-end" class="text-muted-foreground" />
+				<ChevronsUpDownIcon data-icon="inline-end" />
 			{/if}
 		</Button>
 	</Table.Head>
@@ -180,11 +179,11 @@
 					ondragover={(event: DragEvent) => rowDragOver(event, folder.id)}
 					ondragleave={(event: DragEvent) => rowDragLeave(event, folder.id)}
 					ondrop={(event: DragEvent) => rowDrop(event, folder.id)}
-					class={dropFolderId === folder.id
-						? 'bg-primary/10'
-						: selected
-							? 'bg-primary/5 hover:bg-primary/5'
-							: undefined}
+					class={cn(
+						dropFolderId === folder.id
+							? 'bg-primary/10'
+							: selected && 'bg-primary/5 hover:bg-primary/5'
+					)}
 				>
 					{#if selectable}
 						<Table.Cell>
@@ -200,7 +199,7 @@
 							type="button"
 							draggable="false"
 							onclick={() => onOpenFolder(folder.id)}
-							class="group focus-visible:ring-ring/60 flex items-center gap-3 text-left focus-visible:ring-2 focus-visible:outline-none"
+							class="group focus-visible:ring-ring/50 flex items-center gap-3 rounded-sm text-left focus-visible:ring-3 focus-visible:outline-none"
 						>
 							<span
 								class="bg-primary/10 text-primary flex size-7 shrink-0 items-center justify-center rounded-md"
@@ -234,7 +233,7 @@
 					draggable={onDragStartItem ? true : undefined}
 					ondragstart={(event: DragEvent) => onDragStartItem?.(event, { type: 'file', file })}
 					ondragend={onDragEndItem}
-					class={selected ? 'bg-primary/5 hover:bg-primary/5' : undefined}
+					class={cn(selected && 'bg-primary/5 hover:bg-primary/5')}
 				>
 					{#if selectable}
 						<Table.Cell>
@@ -250,7 +249,7 @@
 							href={api.fileDownloadUrl(file.id)}
 							download
 							draggable="false"
-							class="group focus-visible:ring-ring/60 flex items-center gap-3 focus-visible:ring-2 focus-visible:outline-none"
+							class="group focus-visible:ring-ring/50 flex items-center gap-3 rounded-sm focus-visible:ring-3 focus-visible:outline-none"
 						>
 							<span class="text-muted-foreground flex size-7 shrink-0 items-center justify-center">
 								<Icon class="size-4" />

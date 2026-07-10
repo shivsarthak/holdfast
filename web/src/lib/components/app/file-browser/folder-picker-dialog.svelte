@@ -1,5 +1,8 @@
 <script lang="ts">
 	import * as Dialog from '$lib/components/ui/dialog';
+	import * as Breadcrumb from '$lib/components/ui/breadcrumb';
+	import * as Empty from '$lib/components/ui/empty';
+	import { ScrollArea } from '$lib/components/ui/scroll-area';
 	import { Button } from '$lib/components/ui/button';
 	import { Skeleton } from '$lib/components/ui/skeleton';
 	import { Spinner } from '$lib/components/ui/spinner';
@@ -138,36 +141,48 @@
 
 		<div class="flex flex-col gap-2 py-2">
 			<!-- Where you are: the browsed folder's ancestor trail, each a step back up. -->
-			<nav
-				aria-label="Destination path"
-				class="text-muted-foreground flex min-h-8 items-center overflow-x-auto text-sm"
-			>
+			<div class="flex min-h-8 items-center">
 				{#if contents}
-					{#each contents.ancestors as ancestor (ancestor.id)}
-						<Button
-							variant="ghost"
-							size="sm"
-							class="text-muted-foreground hover:text-foreground h-7 shrink-0 px-1.5 font-normal"
-							onclick={() => (browseId = ancestor.id)}
-						>
-							{label(ancestor)}
-						</Button>
-						<ChevronRightIcon class="size-3.5 shrink-0" />
-					{/each}
-					<span class="text-foreground shrink-0 px-1.5 font-medium">{label(contents.folder)}</span>
+					<Breadcrumb.Root aria-label="Destination path" class="overflow-x-auto">
+						<Breadcrumb.List class="flex-nowrap whitespace-nowrap">
+							{#each contents.ancestors as ancestor (ancestor.id)}
+								<Breadcrumb.Item>
+									<Button
+										variant="ghost"
+										size="sm"
+										class="text-muted-foreground hover:text-foreground h-7 px-1.5 font-normal"
+										onclick={() => (browseId = ancestor.id)}
+									>
+										{label(ancestor)}
+									</Button>
+								</Breadcrumb.Item>
+								<Breadcrumb.Separator>
+									<ChevronRightIcon />
+								</Breadcrumb.Separator>
+							{/each}
+							<Breadcrumb.Item>
+								<Breadcrumb.Page>{label(contents.folder)}</Breadcrumb.Page>
+							</Breadcrumb.Item>
+						</Breadcrumb.List>
+					</Breadcrumb.Root>
 				{:else if !loadError}
 					<Skeleton class="h-4 w-40" />
 				{/if}
-			</nav>
+			</div>
 
-			<div class="h-56 overflow-y-auto rounded-md border" aria-label="Subfolders">
+			<ScrollArea class="h-56 rounded-md border" aria-label="Subfolders">
 				{#if loadError}
-					<div class="flex h-full flex-col items-center justify-center gap-3 p-4 text-center">
-						<p class="text-muted-foreground text-sm">{loadError}</p>
-						<Button variant="outline" size="sm" onclick={() => browseId && load(browseId)}>
-							Retry
-						</Button>
-					</div>
+					<Empty.Root class="h-56">
+						<Empty.Header>
+							<Empty.Title class="text-sm font-medium">Couldn't load this folder</Empty.Title>
+							<Empty.Description>{loadError}</Empty.Description>
+						</Empty.Header>
+						<Empty.Content>
+							<Button variant="outline" size="sm" onclick={() => browseId && load(browseId)}>
+								Retry
+							</Button>
+						</Empty.Content>
+					</Empty.Root>
 				{:else if contents === null}
 					<div class="flex flex-col">
 						{#each Array(4), i (i)}
@@ -178,10 +193,12 @@
 						{/each}
 					</div>
 				{:else if contents.folders.length === 0}
-					<div class="flex h-full flex-col items-center justify-center gap-2 p-4 text-center">
-						<FolderOpenIcon class="text-muted-foreground/60 size-5" />
-						<p class="text-muted-foreground text-sm">No subfolders here.</p>
-					</div>
+					<Empty.Root class="h-56">
+						<Empty.Header>
+							<Empty.Media variant="icon"><FolderOpenIcon /></Empty.Media>
+							<Empty.Title class="text-sm font-medium">No subfolders here</Empty.Title>
+						</Empty.Header>
+					</Empty.Root>
 				{:else}
 					<div class="flex flex-col">
 						{#each contents.folders.filter((f) => !movingFolderIds.has(f.id)) as sub (sub.id)}
@@ -197,7 +214,7 @@
 						{/each}
 					</div>
 				{/if}
-			</div>
+			</ScrollArea>
 		</div>
 
 		<Dialog.Footer class="items-center sm:justify-between">

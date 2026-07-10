@@ -75,10 +75,12 @@
 					</DropdownMenu.Item>
 				</DropdownMenu.Group>
 				<DropdownMenu.Separator />
-				<DropdownMenu.Item onSelect={handleLogout} variant="destructive">
-					<LogOutIcon />
-					Sign out
-				</DropdownMenu.Item>
+				<DropdownMenu.Group>
+					<DropdownMenu.Item onSelect={handleLogout} variant="destructive">
+						<LogOutIcon />
+						Sign out
+					</DropdownMenu.Item>
+				</DropdownMenu.Group>
 			</DropdownMenu.Content>
 		</DropdownMenu.Root>
 	</Sidebar.MenuItem>

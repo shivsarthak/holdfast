@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Folder } from '$lib/api';
+	import { cn } from '$lib/utils';
 	import { Checkbox } from '$lib/components/ui/checkbox';
 	import ItemMenu from './item-menu.svelte';
 	import { draggingItems } from './dnd';
@@ -98,18 +99,21 @@
 	}
 
 	const openCls =
-		'before:absolute before:inset-0 focus-visible:ring-ring/60 min-w-0 flex-1 text-left focus-visible:ring-2 focus-visible:outline-none';
+		'before:absolute before:inset-0 focus-visible:ring-ring/50 min-w-0 flex-1 rounded-sm text-left focus-visible:ring-3 focus-visible:outline-none';
 
 	// Reveal utilities for the selection checkbox and kebab: hidden until the
 	// tile is hovered/focused, pinned while relevant (selected, selection mode,
 	// open menu), and always available on coarse pointers where hover doesn't exist.
 	const revealCls =
 		'opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:opacity-100';
+
+	// Staggered entrance, capped so deep grids don't wait forever.
+	const enterDelay = $derived(22 * Math.min(index, 12));
 </script>
 
 <div
 	role="presentation"
-	style="--i: {index};"
+	style="animation-delay: {enterDelay}ms;"
 	draggable={onDragStartItem ? true : undefined}
 	ondragstart={onDragStart}
 	ondragend={onDragEnd}
@@ -117,13 +121,16 @@
 	ondragover={onDragOver}
 	ondragleave={onDragLeave}
 	ondrop={onDrop}
-	class="tile-in group relative flex w-full items-center gap-3 border p-3 transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-150 ease-out
-		{dropActive
-		? 'border-primary bg-primary/10'
-		: selected
-			? 'border-primary/50 bg-primary/5'
-			: 'bg-card hover:border-primary/40 hover:bg-accent/40'}
-		{dragging ? 'opacity-50' : 'hover:-translate-y-px hover:shadow-sm'}"
+	class={cn(
+		'group relative flex w-full items-center gap-3 rounded-lg border p-3 transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-150 ease-out',
+		'animate-in fade-in slide-in-from-bottom-1.5 fill-mode-backwards [animation-duration:260ms] motion-reduce:animate-none',
+		dropActive
+			? 'border-primary bg-primary/10'
+			: selected
+				? 'border-primary/50 bg-primary/5'
+				: 'bg-card hover:border-primary/40 hover:bg-accent/40',
+		dragging ? 'opacity-50' : 'hover:-translate-y-px hover:shadow-sm'
+	)}
 >
 	<span
 		class="bg-primary/10 text-primary group-hover:bg-primary/15 relative flex size-10 shrink-0 items-center justify-center rounded-md transition-colors"
@@ -131,10 +138,12 @@
 		<FolderIcon class="size-5" />
 		{#if onSelectedChange}
 			<span
-				class="bg-card absolute inset-0 z-10 flex items-center justify-center rounded-md border {revealCls} {selected ||
-				selectionActive
-					? 'opacity-100'
-					: ''} {selected ? 'border-primary/50' : ''}"
+				class={cn(
+					'bg-card absolute inset-0 z-10 flex items-center justify-center rounded-md border',
+					revealCls,
+					(selected || selectionActive) && 'opacity-100',
+					selected && 'border-primary/50'
+				)}
 			>
 				<Checkbox
 					checked={selected}
@@ -158,7 +167,7 @@
 	{/if}
 
 	{#if hasMenu}
-		<span class="relative z-10 shrink-0 {revealCls} has-[[data-state=open]]:opacity-100">
+		<span class={cn('relative z-10 shrink-0', revealCls, 'has-[[data-state=open]]:opacity-100')}>
 			<ItemMenu
 				item={{ type: 'folder', folder }}
 				onRename={onRename!}
@@ -172,22 +181,3 @@
 		/>
 	{/if}
 </div>
-
-<style>
-	@keyframes tile-in {
-		from {
-			opacity: 0;
-			transform: translateY(6px);
-		}
-		to {
-			opacity: 1;
-			transform: none;
-		}
-	}
-	@media (prefers-reduced-motion: no-preference) {
-		.tile-in {
-			animation: tile-in 260ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
-			animation-delay: calc(22ms * min(var(--i, 0), 12));
-		}
-	}
-</style>

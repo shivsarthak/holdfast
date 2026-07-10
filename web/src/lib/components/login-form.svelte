@@ -66,9 +66,7 @@
 						/>
 					</Field.Field>
 					<Field.Field data-invalid={error ? true : undefined}>
-						<div class="flex items-center">
-							<Field.FieldLabel for="password-{id}">Password</Field.FieldLabel>
-						</div>
+						<Field.FieldLabel for="password-{id}">Password</Field.FieldLabel>
 						<Input
 							id="password-{id}"
 							name="password"

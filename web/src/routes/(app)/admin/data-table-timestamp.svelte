@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { formatDate, formatDateTime, formatRelativeTime } from '$lib/format';
+	import { cn } from '$lib/utils';
 
 	// A timestamp cell. `relative` shows "2 hours ago"/"Never" (for last login);
 	// otherwise a short absolute date (for created). The full date-time is always
@@ -11,4 +12,4 @@
 	const muted = $derived(!iso);
 </script>
 
-<span class="text-sm {muted ? 'text-muted-foreground' : ''}" {title}>{text}</span>
+<span class={cn('text-sm', muted && 'text-muted-foreground')} {title}>{text}</span>
