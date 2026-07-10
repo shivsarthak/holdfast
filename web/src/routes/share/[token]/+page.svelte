@@ -217,8 +217,10 @@
 						<Table.Root>
 							<Table.Header>
 								<Table.Row class="bg-muted/50 hover:bg-muted/50">
+									<!-- Name takes the slack (w-full) so its cells truncate rather
+									     than stretch the table sideways on phones. -->
 									<Table.Head
-										class="text-muted-foreground text-[11px] font-semibold tracking-[.07em] uppercase"
+										class="text-muted-foreground w-full text-[11px] font-semibold tracking-[.07em] uppercase"
 										>Name</Table.Head
 									>
 									<Table.Head
@@ -226,7 +228,7 @@
 										>Type</Table.Head
 									>
 									<Table.Head
-										class="text-muted-foreground w-28 text-right text-[11px] font-semibold tracking-[.07em] uppercase"
+										class="text-muted-foreground w-20 text-right text-[11px] font-semibold tracking-[.07em] uppercase sm:w-28"
 										>Size</Table.Head
 									>
 									<Table.Head class="w-0 text-right"
@@ -237,7 +239,7 @@
 							<Table.Body>
 								{#each sortedFolders as folder (folder.id)}
 									<Table.Row class="h-11">
-										<Table.Cell>
+										<Table.Cell class="w-full max-w-0">
 											<a
 												href={folderHref(folder.id)}
 												class="group focus-visible:ring-ring/50 flex items-center gap-3 rounded-sm focus-visible:ring-3 focus-visible:outline-none"
@@ -268,7 +270,7 @@
 									{@const Icon = kind.icon}
 									{@const downloadHref = api.sharedFileDownloadUrl(token, file.id)}
 									<Table.Row class="h-11">
-										<Table.Cell>
+										<Table.Cell class="w-full max-w-0">
 											<a
 												href={downloadHref}
 												download

@@ -31,15 +31,25 @@ export function createColumns(
 			header: ({ column }) => renderComponent(DataTableSortButton, { column, label: 'Username' }),
 			cell: ({ row }) => renderComponent(DataTableUsername, { user: row.original }),
 			// Cap the username column so a short name doesn't sprawl it across the
-			// whole table; long names truncate within this width.
-			meta: { headClass: 'w-[36ch]', cellClass: 'w-[36ch] max-w-[36ch]' }
+			// whole table; long names truncate within this width. Below sm the cap
+			// flips to w-full + max-w-0: the column absorbs whatever space is left
+			// and truncates into it, so Role, Storage, and the actions kebab never
+			// get pushed off-screen.
+			meta: {
+				headClass: 'w-full sm:w-[36ch]',
+				cellClass: 'w-full max-w-0 sm:w-[36ch] sm:max-w-[36ch]'
+			}
 		},
 		{
 			accessorKey: 'role',
 			header: ({ column }) => renderComponent(DataTableSortButton, { column, label: 'Role' }),
 			cell: ({ row }) => renderComponent(DataTableRole, { role: row.original.role }),
 			// Sort admins/users into stable groups when the column is toggled.
-			sortingFn: (a, b) => a.original.role.localeCompare(b.original.role)
+			sortingFn: (a, b) => a.original.role.localeCompare(b.original.role),
+			// On phones the username + storage + actions are the glanceable core;
+			// Role folds away first (admins are rare and self-known on a
+			// self-hosted box), then Last login (md) and Created (lg) return.
+			meta: { headClass: 'hidden sm:table-cell', cellClass: 'hidden sm:table-cell' }
 		},
 		{
 			accessorKey: 'last_login_at',

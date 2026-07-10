@@ -219,6 +219,7 @@
 				>
 					<ItemMenu
 						item={{ type: 'folder', folder }}
+						onOpen={openAction}
 						{onShare}
 						onRename={onRename!}
 						onMove={onMove!}

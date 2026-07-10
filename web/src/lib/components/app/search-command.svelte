@@ -118,9 +118,13 @@
 	onclick={() => (open = true)}
 >
 	<SearchIcon class="size-[15px] shrink-0" />
-	<span class="sr-only truncate sm:not-sr-only">Search files and folders</span>
+	<!-- The hint stays visible at every width — an unlabeled pill reads as dead
+	     chrome on a phone. Short label under sm, full sentence above. -->
+	<span class="truncate sm:hidden">Search</span>
+	<span class="hidden truncate sm:inline">Search files and folders</span>
+	<!-- The "/" shortcut only means something with a keyboard attached. -->
 	<kbd
-		class="border-input pointer-events-none ml-auto hidden shrink-0 items-center rounded-[5px] border px-1.5 py-px font-mono text-[11px] sm:inline-flex"
+		class="border-input pointer-events-none ml-auto hidden shrink-0 items-center rounded-[5px] border px-1.5 py-px font-mono text-[11px] sm:inline-flex pointer-coarse:hidden"
 	>
 		/
 	</kbd>

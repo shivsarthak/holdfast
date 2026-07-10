@@ -129,8 +129,10 @@
 			<Table.Root>
 				<Table.Header>
 					<Table.Row class="hover:bg-transparent">
+						<!-- w-full + max-w-0 cells: Name absorbs slack and truncates instead
+						     of stretching the table into a horizontal scroll on phones. -->
 						<Table.Head
-							class="text-muted-foreground h-[34px] text-[11px] font-semibold tracking-[.06em] uppercase"
+							class="text-muted-foreground h-[34px] w-full text-[11px] font-semibold tracking-[.06em] uppercase"
 						>
 							Name
 						</Table.Head>
@@ -167,7 +169,7 @@
 					{:else}
 						{#each links as link (link.id)}
 							<Table.Row class="h-[44px]">
-								<Table.Cell>
+								<Table.Cell class="w-full max-w-0">
 									<span class="flex items-center gap-3">
 										{#if link.target_type === 'folder'}
 											<FolderIcon class="text-muted-foreground size-4 shrink-0" />
@@ -228,12 +230,14 @@
 												: `Copy link to ${link.target_name}`}
 											onclick={() => copy(link)}
 										>
+											<!-- Labels fold to icons below sm so all three actions stay
+											     on-screen; the aria-labels carry the meaning. -->
 											{#if copiedId === link.id}
 												<CheckIcon data-icon="inline-start" class="text-primary" />
-												Copied
+												<span class="max-sm:sr-only">Copied</span>
 											{:else}
 												<CopyIcon data-icon="inline-start" />
-												Copy
+												<span class="max-sm:sr-only">Copy</span>
 											{/if}
 										</Button>
 										<Button
@@ -255,7 +259,7 @@
 											onclick={() => (revokeTarget = link)}
 										>
 											<Link2OffIcon data-icon="inline-start" />
-											Revoke
+											<span class="max-sm:sr-only">Revoke</span>
 										</Button>
 									</span>
 								</Table.Cell>

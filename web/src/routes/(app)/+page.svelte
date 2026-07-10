@@ -3,7 +3,7 @@
 	import { goto } from '$app/navigation';
 	import { browser } from '$app/environment';
 	import { onMount } from 'svelte';
-	import { SvelteSet } from 'svelte/reactivity';
+	import { MediaQuery, SvelteSet } from 'svelte/reactivity';
 	import AppHeader from '$lib/components/app/app-header.svelte';
 	import * as Empty from '$lib/components/ui/empty';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
@@ -161,9 +161,17 @@
 	const selectedFolders = new SvelteSet<string>();
 	const selectionCount = $derived(selectedFiles.size + selectedFolders.size);
 
+	// Below md the details panel is a fixed overlay that covers most of the
+	// list — including the checkboxes being ticked — so there it opens only on
+	// an explicit "Show details", never as a side effect of selecting. On
+	// desktop the panel is a side column and single-select keeps opening it.
+	const isMobile = new MediaQuery('(max-width: 767px)');
+	let detailsRequested = $state(false);
+
 	function clearSelection() {
 		selectedFiles.clear();
 		selectedFolders.clear();
+		detailsRequested = false;
 	}
 
 	// Shift-click selects the range between the last plainly-toggled item (the
@@ -192,6 +200,7 @@
 	}
 
 	function toggleFile(id: string, selected: boolean, shift = false) {
+		detailsRequested = false;
 		if (selected && shift && selectRange({ type: 'file', id })) return;
 		if (selected) selectedFiles.add(id);
 		else selectedFiles.delete(id);
@@ -199,17 +208,19 @@
 	}
 
 	function toggleFolder(id: string, selected: boolean, shift = false) {
+		detailsRequested = false;
 		if (selected && shift && selectRange({ type: 'folder', id })) return;
 		if (selected) selectedFolders.add(id);
 		else selectedFolders.delete(id);
 		selectionAnchor = { type: 'folder', id };
 	}
 
-	/** Show a file's details panel: select just it (context-menu secondary). */
+	/** Show a file's details panel: select just it (menu/context-menu action). */
 	function showDetails(id: string) {
 		selectedFolders.clear();
 		selectedFiles.clear();
 		selectedFiles.add(id);
+		detailsRequested = true;
 	}
 
 	// ── Preview ──────────────────────────────────────────────────────────────
@@ -223,6 +234,7 @@
 	}
 
 	function toggleAll(selected: boolean) {
+		detailsRequested = false;
 		if (!selected || !contents) {
 			clearSelection();
 			return;
@@ -605,6 +617,11 @@
 	// The item's location as breadcrumb labels — the crumbs already spell it out.
 	const detailsPath = $derived(crumbs.map((c) => c.label).join(' / '));
 
+	// Desktop: single-select opens the side panel. Mobile: only an explicit
+	// "Show details" does — the overlay would otherwise bury the very list the
+	// user is still selecting from.
+	const showDetailsPanel = $derived(!!detailsItem && (!isMobile.current || detailsRequested));
+
 	// Two or more selected keeps the panel open as a selection summary instead:
 	// counts, combined size, and the named items. Actions stay on the bulk bar —
 	// the summary is informational, so the two surfaces complement rather than
@@ -914,8 +931,8 @@
 	     counts, combined size, and the named items — while the bulk bar carries
 	     the actions. The summary hides on mobile: there the panel is a fixed
 	     overlay, which would sit over the very checkboxes being ticked. -->
-	{#if detailsItem || multiSelection}
-		{@const item = detailsItem}
+	{#if showDetailsPanel || multiSelection}
+		{@const item = showDetailsPanel ? detailsItem : null}
 		<!-- Panel actions are the shared Button primitive (outline for the list,
 		     accent for the primary), sized for the panel's action-list rhythm. -->
 		{@const actionCls =
@@ -1118,8 +1135,10 @@
 <!-- Bulk-action bar: floats bottom-center while two or more items are selected.
      It owns the bulk actions; the details panel shows only the selection
      summary alongside it, so the two surfaces never compete for the same job.
-     Escape (existing handler) or ✕ clears the selection. -->
-{#if selectionCount > 1}
+     On mobile it also serves a single selection (where the details panel stays
+     closed unless explicitly requested), so ticking a checkbox always yields
+     visible actions. Escape (existing handler) or ✕ clears the selection. -->
+{#if selectionCount > 1 || (isMobile.current && selectionCount === 1 && !detailsRequested)}
 	<div
 		class="bg-card animate-in fade-in slide-in-from-bottom-2 fixed bottom-20 left-1/2 z-30 flex -translate-x-1/2 items-center gap-2 rounded-[13px] border p-1.5 pl-3.5 shadow-lg duration-150 motion-reduce:animate-none md:bottom-6"
 	>

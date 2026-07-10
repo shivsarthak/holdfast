@@ -6,6 +6,9 @@
 	import PencilIcon from '@lucide/svelte/icons/pencil';
 	import Link2Icon from '@lucide/svelte/icons/link-2';
 	import FolderInputIcon from '@lucide/svelte/icons/folder-input';
+	import FolderOpenIcon from '@lucide/svelte/icons/folder-open';
+	import EyeIcon from '@lucide/svelte/icons/eye';
+	import InfoIcon from '@lucide/svelte/icons/info';
 	import CopyIcon from '@lucide/svelte/icons/copy';
 	import CopyPlusIcon from '@lucide/svelte/icons/copy-plus';
 	import DownloadIcon from '@lucide/svelte/icons/download';
@@ -17,8 +20,14 @@
 	// level so one instance serves every item (and survives the row unmounting
 	// after a successful operation, like the admin table's delete confirm).
 	// Copy is deliberately file-only in the UI; folders move, files also copy.
+	//
+	// The kebab and the right-click menu (item-context-menu.svelte) are the same
+	// menu with two triggers — on touch there is no right-click, so anything the
+	// context menu offers must be reachable here too.
 	let {
 		item,
+		onOpen,
+		onDetails,
 		onShare,
 		onRename,
 		onMove,
@@ -28,6 +37,10 @@
 		class: className
 	}: {
 		item: { type: 'file'; file: ListedFile } | { type: 'folder'; folder: Folder };
+		/** Primary action: open the folder, or open the file's preview. */
+		onOpen?: () => void;
+		/** Files only: open the details panel (secondary to Preview). */
+		onDetails?: () => void;
 		onShare?: () => void;
 		onRename: () => void;
 		onMove: () => void;
@@ -55,6 +68,28 @@
 		{/snippet}
 	</DropdownMenu.Trigger>
 	<DropdownMenu.Content align="end" class="w-44 rounded-[11px] shadow-lg">
+		{#if onOpen || (item.type === 'file' && onDetails)}
+			<DropdownMenu.Group>
+				{#if onOpen}
+					<DropdownMenu.Item onSelect={onOpen}>
+						{#if item.type === 'folder'}
+							<FolderOpenIcon data-icon="inline-start" />
+							Open
+						{:else}
+							<EyeIcon data-icon="inline-start" />
+							Preview
+						{/if}
+					</DropdownMenu.Item>
+				{/if}
+				{#if item.type === 'file' && onDetails}
+					<DropdownMenu.Item onSelect={onDetails}>
+						<InfoIcon data-icon="inline-start" />
+						Show details
+					</DropdownMenu.Item>
+				{/if}
+			</DropdownMenu.Group>
+			<DropdownMenu.Separator />
+		{/if}
 		{#if onShare}
 			<DropdownMenu.Group>
 				<DropdownMenu.Item onSelect={onShare}>

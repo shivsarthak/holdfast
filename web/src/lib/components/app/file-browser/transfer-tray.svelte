@@ -44,8 +44,10 @@
 </script>
 
 {#if items.length > 0}
+	<!-- bottom-20 below md clears the bottom tab bar (same offset as the bulk
+	     bar); on desktop the tray sits in the usual bottom-right corner. -->
 	<section
-		class="bg-card fixed right-4 bottom-4 z-40 flex w-[min(22rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-xl border shadow-lg"
+		class="bg-card fixed right-4 bottom-20 z-40 flex w-[min(22rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-xl border shadow-lg md:bottom-4"
 		aria-label="File transfers"
 	>
 		<header class="flex items-center gap-2 border-b px-3.5 py-2.5">

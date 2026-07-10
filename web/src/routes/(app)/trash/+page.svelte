@@ -155,13 +155,16 @@
 			<Table.Root>
 				<Table.Header>
 					<Table.Row class="hover:bg-transparent">
+						<!-- Name absorbs slack (w-full) so its cells truncate instead of
+						     stretching the table sideways; Size yields first on phones so
+						     the name and Restore always stay on-screen. -->
 						<Table.Head
-							class="text-muted-foreground h-[34px] text-[11px] font-semibold tracking-[.06em] uppercase"
+							class="text-muted-foreground h-[34px] w-full text-[11px] font-semibold tracking-[.06em] uppercase"
 						>
 							Name
 						</Table.Head>
 						<Table.Head
-							class="text-muted-foreground h-[34px] w-28 text-right text-[11px] font-semibold tracking-[.06em] uppercase"
+							class="text-muted-foreground h-[34px] w-28 text-right text-[11px] font-semibold tracking-[.06em] uppercase max-sm:hidden"
 						>
 							Size
 						</Table.Head>
@@ -180,7 +183,7 @@
 										<Skeleton class="h-4 w-48" />
 									</span>
 								</Table.Cell>
-								<Table.Cell class="text-right">
+								<Table.Cell class="text-right max-sm:hidden">
 									<Skeleton class="ml-auto h-3 w-12" />
 								</Table.Cell>
 								<Table.Cell class="py-1.5 text-right">
@@ -191,13 +194,15 @@
 					{:else}
 						{#each contents.folders as folder (folder.id)}
 							<Table.Row class="h-[44px]">
-								<Table.Cell>
+								<Table.Cell class="w-full max-w-0">
 									<span class="flex items-center gap-3">
 										<FolderIcon class="text-muted-foreground size-4 shrink-0" />
 										<span class="truncate font-medium">{folder.name}</span>
 									</span>
 								</Table.Cell>
-								<Table.Cell class="text-muted-foreground text-right font-mono text-[11px]">
+								<Table.Cell
+									class="text-muted-foreground text-right font-mono text-[11px] max-sm:hidden"
+								>
 									—
 								</Table.Cell>
 								<Table.Cell class="py-1.5 text-right">
@@ -214,20 +219,22 @@
 										{:else}
 											<RotateCcwIcon data-icon="inline-start" />
 										{/if}
-										Restore
+										<span class="max-sm:sr-only">Restore</span>
 									</Button>
 								</Table.Cell>
 							</Table.Row>
 						{/each}
 						{#each contents.files as file (file.id)}
 							<Table.Row class="h-[44px]">
-								<Table.Cell>
+								<Table.Cell class="w-full max-w-0">
 									<span class="flex items-center gap-3">
 										<FileIcon class="text-muted-foreground size-4 shrink-0" />
 										<span class="truncate font-medium">{file.name}</span>
 									</span>
 								</Table.Cell>
-								<Table.Cell class="text-muted-foreground text-right font-mono text-[11px]">
+								<Table.Cell
+									class="text-muted-foreground text-right font-mono text-[11px] max-sm:hidden"
+								>
 									{formatBytes(file.size_bytes)}
 								</Table.Cell>
 								<Table.Cell class="py-1.5 text-right">
@@ -244,7 +251,7 @@
 										{:else}
 											<RotateCcwIcon data-icon="inline-start" />
 										{/if}
-										Restore
+										<span class="max-sm:sr-only">Restore</span>
 									</Button>
 								</Table.Cell>
 							</Table.Row>

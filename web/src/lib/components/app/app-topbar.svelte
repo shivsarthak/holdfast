@@ -9,6 +9,10 @@
 	// The global 54px top bar from the design: brand on the left, the search
 	// field dead-center (440px), theme toggle and account avatar on the right.
 	// It spans the full viewport width; the sidebar starts below it.
+	//
+	// The dead-center search is a desktop luxury: below md the absolute overlay
+	// would sit on top of the right-side controls, so the field drops into the
+	// normal flex flow and simply fills the space between brand and controls.
 </script>
 
 <header class="bg-card relative z-10 flex h-[54px] shrink-0 items-center gap-3.5 border-b px-4">
@@ -20,10 +24,14 @@
 		</div>
 		<span class="hidden text-[15px] font-bold sm:inline">Cloud</span>
 	</a>
-	<!-- Absolute centering (not flex auto-margins) so the field stays centered on
-	     the viewport regardless of how wide the brand and right-side controls are. -->
-	<div class="pointer-events-none absolute inset-x-0 flex justify-center px-16">
-		<div class="pointer-events-auto w-full max-w-[440px]">
+	<!-- md+: absolute centering (not flex auto-margins) so the field stays centered
+	     on the viewport regardless of how wide the brand and right-side controls
+	     are. Below md it participates in the flex row instead — an absolute overlay
+	     would cover the theme toggle on narrow viewports. -->
+	<div
+		class="flex min-w-0 flex-1 justify-center md:pointer-events-none md:absolute md:inset-x-0 md:px-16"
+	>
+		<div class="w-full max-w-[440px] md:pointer-events-auto">
 			<SearchCommand />
 		</div>
 	</div>

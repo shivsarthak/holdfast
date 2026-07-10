@@ -158,8 +158,11 @@
 </script>
 
 {#snippet sortHeader(key: FileSortKey, label: string, alignRight = false)}
+	<!-- The Name column takes all slack (w-full) so its cells can truncate; fixed
+	     widths on every other column keep the table inside the viewport instead
+	     of scrolling sideways on phones. -->
 	<Table.Head
-		class={cn('h-[34px]', alignRight && 'w-28 text-right')}
+		class={cn('h-[34px]', alignRight ? 'w-20 text-right sm:w-28' : 'w-full')}
 		aria-sort={sortKey === key ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}
 	>
 		<Button
@@ -281,7 +284,10 @@
 									</span>
 								</Table.Cell>
 							{/if}
-							<Table.Cell>
+							<!-- max-w-0 + the header's w-full is what makes truncate real inside
+							     an auto-layout table; without it long names stretch the table
+							     into a horizontal scroll. -->
+							<Table.Cell class="w-full max-w-0">
 								<button
 									type="button"
 									draggable="false"
@@ -314,6 +320,7 @@
 								{#if hasMenu}
 									<ItemMenu
 										item={{ type: 'folder', folder }}
+										onOpen={() => onOpenFolder(folder.id)}
 										onShare={onRequestShare
 											? () => onRequestShare({ type: 'folder', folder })
 											: undefined}
@@ -366,7 +373,7 @@
 									</span>
 								</Table.Cell>
 							{/if}
-							<Table.Cell class="py-0">
+							<Table.Cell class="w-full max-w-0 py-0">
 								<button
 									type="button"
 									draggable="false"
@@ -404,6 +411,8 @@
 								{#if hasMenu}
 									<ItemMenu
 										item={{ type: 'file', file }}
+										onOpen={onOpenFile ? () => onOpenFile(file) : undefined}
+										onDetails={onDetailsFile ? () => onDetailsFile(file) : undefined}
 										onShare={onRequestShare
 											? () => onRequestShare({ type: 'file', file })
 											: undefined}

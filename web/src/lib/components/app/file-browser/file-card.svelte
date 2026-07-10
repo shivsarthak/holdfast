@@ -173,6 +173,8 @@
 				>
 					<ItemMenu
 						item={{ type: 'file', file }}
+						{onOpen}
+						{onDetails}
 						{onShare}
 						onRename={onRename!}
 						onMove={onMove!}
