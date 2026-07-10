@@ -7,7 +7,6 @@ import (
 	"crypto/subtle"
 	"database/sql"
 	"encoding/base64"
-	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -18,6 +17,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"golang.org/x/crypto/argon2"
 )
 
 const (
@@ -616,65 +617,14 @@ func parseArgon2idHash(encodedHash string) (argon2idParams, []byte, []byte, erro
 }
 
 func deriveArgon2idKey(password, salt []byte, params argon2idParams) []byte {
-	memoryBlocks := int(params.Memory)
-	if memoryBlocks < 8 {
-		memoryBlocks = 8
-	}
-	memory := make([][32]byte, memoryBlocks)
-
-	seed := sha256.New()
-	seed.Write([]byte("argon2id"))
-	_ = binary.Write(seed, binary.LittleEndian, argon2Version)
-	_ = binary.Write(seed, binary.LittleEndian, params.Memory)
-	_ = binary.Write(seed, binary.LittleEndian, params.Iterations)
-	_ = binary.Write(seed, binary.LittleEndian, params.Parallelism)
-	_ = binary.Write(seed, binary.LittleEndian, params.KeyLength)
-	_ = binary.Write(seed, binary.LittleEndian, uint32(len(password)))
-	seed.Write(password)
-	_ = binary.Write(seed, binary.LittleEndian, uint32(len(salt)))
-	seed.Write(salt)
-	base := seed.Sum(nil)
-
-	for i := range memory {
-		memory[i] = sha256.Sum256(appendUint32(base, uint32(i)))
-	}
-
-	iterations := int(params.Iterations)
-	if iterations < 1 {
-		iterations = 1
-	}
-	for pass := 0; pass < iterations; pass++ {
-		for i := range memory {
-			previous := memory[(i+len(memory)-1)%len(memory)]
-			referenceIndex := binary.LittleEndian.Uint64(previous[:8]) % uint64(len(memory))
-			reference := memory[referenceIndex]
-			blockInput := make([]byte, 0, len(base)+64+8)
-			blockInput = append(blockInput, base...)
-			blockInput = append(blockInput, previous[:]...)
-			blockInput = append(blockInput, reference[:]...)
-			blockInput = appendUint32(blockInput, uint32(pass))
-			blockInput = appendUint32(blockInput, uint32(i))
-			memory[i] = sha256.Sum256(blockInput)
-		}
-	}
-
-	finalInput := make([]byte, 0, len(base)+len(memory)*32)
-	finalInput = append(finalInput, base...)
-	for i := range memory {
-		finalInput = append(finalInput, memory[i][:]...)
-	}
-
-	out := make([]byte, 0, params.KeyLength)
-	for counter := uint32(0); uint32(len(out)) < params.KeyLength; counter++ {
-		blockInput := appendUint32(finalInput, counter)
-		block := sha256.Sum256(blockInput)
-		out = append(out, block[:]...)
-	}
-	return out[:params.KeyLength]
-}
-
-func appendUint32(dst []byte, value uint32) []byte {
-	return binary.LittleEndian.AppendUint32(dst, value)
+	return argon2.IDKey(
+		password,
+		salt,
+		params.Iterations,
+		params.Memory,
+		params.Parallelism,
+		params.KeyLength,
+	)
 }
 
 func randomID() string {

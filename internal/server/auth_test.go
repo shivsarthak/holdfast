@@ -1,7 +1,9 @@
 package server_test
 
 import (
+	"bytes"
 	"database/sql"
+	"encoding/base64"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -9,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/shivsarthak/holdfast/internal/testutil"
+	"golang.org/x/crypto/argon2"
 )
 
 func TestBootstrapCreatesExactlyOneAdmin(t *testing.T) {
@@ -38,6 +41,7 @@ WHERE username_normalized = 'admin'`).Scan(&userCount, &role, &passwordHash); er
 	if passwordHash == "correct horse battery staple" || !strings.HasPrefix(passwordHash, "$argon2id$") {
 		t.Fatalf("password hash = %q, want Argon2id hash and not plaintext", passwordHash)
 	}
+	assertStandardArgon2idHash(t, passwordHash, "correct horse battery staple")
 
 	resp = postJSON(t, h, "/api/bootstrap", `{"username":"second","password":"password"}`, nil)
 	defer resp.Body.Close()
@@ -50,6 +54,26 @@ WHERE username_normalized = 'admin'`).Scan(&userCount, &role, &passwordHash); er
 	}
 	if userCount != 1 {
 		t.Fatalf("admin count after rejected bootstrap = %d, want 1", userCount)
+	}
+}
+
+func assertStandardArgon2idHash(t *testing.T, encodedHash, password string) {
+	t.Helper()
+	parts := strings.Split(encodedHash, "$")
+	if len(parts) != 6 {
+		t.Fatalf("password hash has %d fields, want 6", len(parts))
+	}
+	salt, err := base64.RawStdEncoding.DecodeString(parts[4])
+	if err != nil {
+		t.Fatalf("decode password salt: %v", err)
+	}
+	want, err := base64.RawStdEncoding.DecodeString(parts[5])
+	if err != nil {
+		t.Fatalf("decode password hash: %v", err)
+	}
+	got := argon2.IDKey([]byte(password), salt, 3, 64*1024, 4, 32)
+	if !bytes.Equal(got, want) {
+		t.Fatal("stored password hash is not standard Argon2id output")
 	}
 }
 
