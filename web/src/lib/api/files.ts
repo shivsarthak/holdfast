@@ -72,6 +72,12 @@ export function fileDownloadUrl(id: string): string {
 	return `/api/files/${encodeURIComponent(id)}/download`;
 }
 
+/** Download URL served with an inline disposition, for the in-app viewer's
+ * <img>/<video>/<iframe> frames (attachment would force a download there). */
+export function fileInlineUrl(id: string): string {
+	return `/api/files/${encodeURIComponent(id)}/download?disposition=inline`;
+}
+
 export function createFileShareLink(
 	fileId: string,
 	label = ''

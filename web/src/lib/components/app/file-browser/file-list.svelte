@@ -7,15 +7,15 @@
 	import ItemContextMenu from './item-context-menu.svelte';
 	import type { Folder, ListedFile } from '$lib/api';
 	import { fileKind } from './file-kind';
-	import { formatBytes } from '$lib/format';
+	import { formatBytes, formatDate, formatDateTime } from '$lib/format';
 	import { draggingItems } from './dnd';
 	import FolderIcon from '@lucide/svelte/icons/folder';
-	import Share2Icon from '@lucide/svelte/icons/share-2';
+	import Link2Icon from '@lucide/svelte/icons/link-2';
 	import ChevronUpIcon from '@lucide/svelte/icons/chevron-up';
 	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
 	import ChevronsUpDownIcon from '@lucide/svelte/icons/chevrons-up-down';
 
-	export type FileSortKey = 'name' | 'size';
+	export type FileSortKey = 'name' | 'size' | 'modified';
 	export type SortDir = 'asc' | 'desc';
 
 	// Canonical list/table view of a folder's contents. Mirrors the admin users
@@ -25,8 +25,8 @@
 	// sort state (bindable) that the parent uses to order both this and the grid.
 	//
 	// Clicking a folder row opens the folder; clicking a file row opens its
-	// details panel (`onOpenFile`) — downloading is an explicit action in the
-	// kebab or the panel.
+	// full-screen preview (`onOpenFile`) — details, download, and the other
+	// operations live in the kebab, the context menu, and the panel.
 	//
 	// File operations, all opt-in: a leading checkbox column with header
 	// select-all (revealed on hover or while a selection is active, like the
@@ -39,6 +39,7 @@
 		sortDir = $bindable('asc'),
 		onOpenFolder,
 		onOpenFile,
+		onDetailsFile,
 		sharedFolders,
 		sharedFiles,
 		selectedFolders,
@@ -62,15 +63,18 @@
 		sortKey?: FileSortKey;
 		sortDir?: SortDir;
 		onOpenFolder: (id: string) => void;
-		/** Open a file's details panel — the row's primary click. */
+		/** Open a file's full-screen preview — the row's primary click. */
 		onOpenFile?: (file: ListedFile) => void;
+		/** Open a file's details panel (context-menu secondary). */
+		onDetailsFile?: (file: ListedFile) => void;
 		/** Ids with an active Share Link — rows get the shared mark. */
 		sharedFolders?: ReadonlySet<string>;
 		sharedFiles?: ReadonlySet<string>;
 		selectedFolders?: ReadonlySet<string>;
 		selectedFiles?: ReadonlySet<string>;
-		onToggleFolder?: (id: string, selected: boolean) => void;
-		onToggleFile?: (id: string, selected: boolean) => void;
+		/** `shift` is true for shift-clicks, for range selection at the page. */
+		onToggleFolder?: (id: string, selected: boolean, shift?: boolean) => void;
+		onToggleFile?: (id: string, selected: boolean, shift?: boolean) => void;
 		onToggleAll?: (selected: boolean) => void;
 		onRequestShare?: (
 			item: { type: 'file'; file: ListedFile } | { type: 'folder'; folder: Folder }
@@ -115,6 +119,10 @@
 	// pinned while a selection is active, always shown on coarse pointers.
 	const revealCls =
 		'opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:opacity-100';
+
+	// The click (which knows about Shift) fires just before onCheckedChange
+	// (which doesn't), so a capture handler carries the modifier across.
+	let shiftHeld = false;
 
 	// Which folder row a drag currently hovers, for the drop highlight.
 	let dropFolderId = $state<string | null>(null);
@@ -192,12 +200,36 @@
 					</Table.Head>
 				{/if}
 				{@render sortHeader('name', 'Name')}
-				<!-- Type is the least essential column: it drops below sm so Name, Size,
-				     and the actions kebab all stay on-screen on phones. -->
+				<!-- Type and Modified are the first columns to drop on narrow viewports,
+				     so Name, Size, and the actions kebab all stay on-screen on phones. -->
 				<Table.Head
 					class="text-muted-foreground h-[34px] w-32 text-[11px] font-semibold tracking-[.06em] uppercase max-sm:hidden"
 				>
 					Type
+				</Table.Head>
+				<Table.Head
+					class="h-[34px] w-32 max-md:hidden"
+					aria-sort={sortKey === 'modified'
+						? sortDir === 'asc'
+							? 'ascending'
+							: 'descending'
+						: 'none'}
+				>
+					<Button
+						variant="ghost"
+						size="sm"
+						class="text-muted-foreground hover:text-foreground -ms-2.5 h-7 text-[11px] font-semibold tracking-[.06em] uppercase"
+						onclick={() => toggleSort('modified')}
+					>
+						Modified
+						{#if sortKey === 'modified' && sortDir === 'asc'}
+							<ChevronUpIcon data-icon="inline-end" />
+						{:else if sortKey === 'modified' && sortDir === 'desc'}
+							<ChevronDownIcon data-icon="inline-end" />
+						{:else}
+							<ChevronsUpDownIcon data-icon="inline-end" />
+						{/if}
+					</Button>
 				</Table.Head>
 				{@render sortHeader('size', 'Size', true)}
 				<Table.Head class="h-[34px] w-0 text-right"><span class="sr-only">Actions</span></Table.Head
@@ -236,11 +268,14 @@
 							{#if selectable}
 								<Table.Cell class="py-0">
 									<span
+										role="presentation"
+										onclickcapture={(event: MouseEvent) => (shiftHeld = event.shiftKey)}
 										class={cn('flex', revealCls, (selected || selectedCount > 0) && 'opacity-100')}
 									>
 										<Checkbox
 											checked={selected}
-											onCheckedChange={(checked) => onToggleFolder?.(folder.id, checked === true)}
+											onCheckedChange={(checked) =>
+												onToggleFolder?.(folder.id, checked === true, shiftHeld)}
 											aria-label="Select {folder.name}"
 										/>
 									</span>
@@ -265,12 +300,13 @@
 										{folder.name}
 									</span>
 									{#if sharedFolders?.has(folder.id)}
-										<Share2Icon class="text-muted-foreground size-3.5 shrink-0" />
+										<Link2Icon class="text-muted-foreground size-3.5 shrink-0" />
 										<span class="sr-only">Shared</span>
 									{/if}
 								</button>
 							</Table.Cell>
 							<Table.Cell class="text-muted-foreground py-0 max-sm:hidden">Folder</Table.Cell>
+							<Table.Cell class="text-muted-foreground py-0 max-md:hidden">—</Table.Cell>
 							<Table.Cell class="text-muted-foreground py-0 text-right font-mono text-[11px]"
 								>—</Table.Cell
 							>
@@ -298,6 +334,7 @@
 				<ItemContextMenu
 					item={{ type: 'file', file }}
 					onOpen={onOpenFile ? () => onOpenFile(file) : undefined}
+					onDetails={onDetailsFile ? () => onDetailsFile(file) : undefined}
 					onShare={onRequestShare ? () => onRequestShare({ type: 'file', file }) : undefined}
 					onRename={onRequestRename ? () => onRequestRename({ type: 'file', file }) : undefined}
 					onMove={onRequestMove ? () => onRequestMove({ type: 'file', file }) : undefined}
@@ -316,11 +353,14 @@
 							{#if selectable}
 								<Table.Cell class="py-0">
 									<span
+										role="presentation"
+										onclickcapture={(event: MouseEvent) => (shiftHeld = event.shiftKey)}
 										class={cn('flex', revealCls, (selected || selectedCount > 0) && 'opacity-100')}
 									>
 										<Checkbox
 											checked={selected}
-											onCheckedChange={(checked) => onToggleFile?.(file.id, checked === true)}
+											onCheckedChange={(checked) =>
+												onToggleFile?.(file.id, checked === true, shiftHeld)}
 											aria-label="Select {file.name}"
 										/>
 									</span>
@@ -345,12 +385,18 @@
 										{file.name}
 									</span>
 									{#if sharedFiles?.has(file.id)}
-										<Share2Icon class="text-muted-foreground size-3.5 shrink-0" />
+										<Link2Icon class="text-muted-foreground size-3.5 shrink-0" />
 										<span class="sr-only">Shared</span>
 									{/if}
 								</button>
 							</Table.Cell>
 							<Table.Cell class="text-muted-foreground py-0 max-sm:hidden">{kind.label}</Table.Cell>
+							<Table.Cell
+								class="text-muted-foreground py-0 max-md:hidden"
+								title={formatDateTime(file.updated_at)}
+							>
+								{formatDate(file.updated_at)}
+							</Table.Cell>
 							<Table.Cell class="text-muted-foreground py-0 text-right font-mono text-[11px]">
 								{formatBytes(file.size_bytes)}
 							</Table.Cell>

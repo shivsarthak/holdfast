@@ -33,6 +33,8 @@ type listedFile struct {
 	Name        string `json:"name"`
 	SizeBytes   int64  `json:"size_bytes"`
 	ContentType string `json:"content_type"`
+	CreatedAt   string `json:"created_at"`
+	UpdatedAt   string `json:"updated_at"`
 }
 
 type createFolderRequest struct {

@@ -510,6 +510,8 @@ func (a *App) copyItems(ctx context.Context, userID, targetFolderID string, file
 			Name:        finalName,
 			SizeBytes:   source.SizeBytes,
 			ContentType: source.ContentType,
+			CreatedAt:   now,
+			UpdatedAt:   now,
 		}
 		if _, err := tx.ExecContext(ctx, `
 INSERT INTO files (id, user_id, folder_id, name, size_bytes, content_type, created_at, updated_at)
@@ -592,6 +594,8 @@ VALUES (?, ?, ?, ?, ?, ?)`,
 			Name:        sourceFile.Name,
 			SizeBytes:   sourceFile.SizeBytes,
 			ContentType: sourceFile.ContentType,
+			CreatedAt:   timestamp,
+			UpdatedAt:   timestamp,
 		}
 		if _, err := tx.ExecContext(ctx, `
 INSERT INTO files (id, user_id, folder_id, name, size_bytes, content_type, created_at, updated_at)
@@ -619,7 +623,7 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
 
 func (a *App) filesInFolder(ctx context.Context, tx *sql.Tx, userID, folderID string) ([]fileRecord, error) {
 	rows, err := tx.QueryContext(ctx, `
-SELECT id, user_id, folder_id, name, size_bytes, content_type
+SELECT id, user_id, folder_id, name, size_bytes, content_type, created_at, updated_at
 FROM files
 WHERE user_id = ? AND folder_id = ? AND deleted_at IS NULL
 ORDER BY lower(name), name`,
@@ -632,7 +636,7 @@ ORDER BY lower(name), name`,
 	files := []fileRecord{}
 	for rows.Next() {
 		var file fileRecord
-		if err := rows.Scan(&file.ID, &file.UserID, &file.FolderID, &file.Name, &file.SizeBytes, &file.ContentType); err != nil {
+		if err := rows.Scan(&file.ID, &file.UserID, &file.FolderID, &file.Name, &file.SizeBytes, &file.ContentType, &file.CreatedAt, &file.UpdatedAt); err != nil {
 			return nil, err
 		}
 		files = append(files, file)

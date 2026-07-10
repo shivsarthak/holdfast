@@ -71,7 +71,14 @@ describe('TransferItem', () => {
 	});
 
 	it('treats a zero-byte upload as valid, not divide-by-zero', () => {
+		// Nothing to transfer once it starts, so the bar reads complete — not
+		// stuck at 0% — while still queued it stays at 0.
 		renderItem(makeItem({ status: 'uploading', size: 0, uploaded: 0 }));
+		expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '100');
+	});
+
+	it('holds a queued zero-byte upload at 0%', () => {
+		renderItem(makeItem({ status: 'queued', size: 0, uploaded: 0 }));
 		expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '0');
 	});
 

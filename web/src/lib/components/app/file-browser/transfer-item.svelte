@@ -34,13 +34,16 @@
 	const kind = $derived(fileKind(item.contentType));
 	const Icon = $derived(kind.icon);
 
-	// A zero-byte upload is 100% the instant it exists; otherwise it's the
-	// confirmed fraction, clamped so a late offset correction can't overshoot.
+	// A zero-byte upload is 100% the instant it starts (there are no bytes to
+	// send); otherwise it's the confirmed fraction, clamped so a late offset
+	// correction can't overshoot.
 	const percent = $derived(
 		item.status === 'done'
 			? 100
 			: item.size === 0
-				? 0
+				? item.status === 'queued'
+					? 0
+					: 100
 				: Math.min(100, Math.round((item.uploaded / item.size) * 100))
 	);
 

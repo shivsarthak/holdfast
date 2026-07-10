@@ -7,7 +7,7 @@
 	import { goto } from '$app/navigation';
 	import { draggingItems } from './dnd';
 	import FolderIcon from '@lucide/svelte/icons/folder';
-	import Share2Icon from '@lucide/svelte/icons/share-2';
+	import Link2Icon from '@lucide/svelte/icons/link-2';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 
 	// Canonical grid representation of a Folder across the app: a compact 44px
@@ -27,6 +27,7 @@
 		subtitle = 'Folder',
 		shared = false,
 		index = 0,
+		animate = true,
 		selected = false,
 		selectionActive = false,
 		onSelectedChange,
@@ -46,9 +47,13 @@
 		/** True when the folder has an active Share Link — shows the shared mark. */
 		shared?: boolean;
 		index?: number;
+		/** Play the staggered entrance. The page passes false after the first
+		 * load so repeat navigations render instantly. */
+		animate?: boolean;
 		selected?: boolean;
 		selectionActive?: boolean;
-		onSelectedChange?: (selected: boolean) => void;
+		/** `shift` is true for shift-clicks, for range selection at the page. */
+		onSelectedChange?: (selected: boolean, shift?: boolean) => void;
 		onShare?: () => void;
 		onRename?: () => void;
 		onMove?: () => void;
@@ -120,6 +125,10 @@
 
 	// Staggered entrance, capped so deep grids don't wait forever.
 	const enterDelay = $derived(22 * Math.min(index, 12));
+
+	// The click (which knows about Shift) fires just before onCheckedChange
+	// (which doesn't), so a capture handler carries the modifier across.
+	let shiftHeld = false;
 </script>
 
 <ItemContextMenu
@@ -134,7 +143,7 @@
 		<div
 			{...ctxProps}
 			role="presentation"
-			style="animation-delay: {enterDelay}ms;"
+			style={animate ? `animation-delay: ${enterDelay}ms;` : undefined}
 			draggable={onDragStartItem ? true : undefined}
 			ondragstart={onDragStart}
 			ondragend={onDragEnd}
@@ -144,7 +153,8 @@
 			ondrop={onDrop}
 			class={cn(
 				'group relative flex h-11 min-w-[150px] items-center gap-2.5 rounded-[10px] border px-3.5 transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-150 ease-out',
-				'animate-in fade-in slide-in-from-bottom-1.5 fill-mode-backwards [animation-duration:260ms] motion-reduce:animate-none',
+				animate &&
+					'animate-in fade-in slide-in-from-bottom-1.5 fill-mode-backwards [animation-duration:260ms] motion-reduce:animate-none',
 				dropActive
 					? 'border-primary bg-primary/10'
 					: selected
@@ -157,6 +167,8 @@
 				<FolderIcon class="size-[15px]" />
 				{#if onSelectedChange}
 					<span
+						role="presentation"
+						onclickcapture={(event: MouseEvent) => (shiftHeld = event.shiftKey)}
 						class={cn(
 							'bg-card absolute inset-0 z-10 flex items-center justify-center rounded-md border',
 							revealCls,
@@ -166,7 +178,7 @@
 					>
 						<Checkbox
 							checked={selected}
-							onCheckedChange={(checked) => onSelectedChange(checked === true)}
+							onCheckedChange={(checked) => onSelectedChange(checked === true, shiftHeld)}
 							aria-label="Select {folder.name}"
 						/>
 					</span>
@@ -181,7 +193,7 @@
 						</span>
 						<span class="sr-only">{subtitle}</span>
 						{#if shared}
-							<Share2Icon class="text-muted-foreground size-3 shrink-0" />
+							<Link2Icon class="text-muted-foreground size-3 shrink-0" />
 							<span class="sr-only">Shared</span>
 						{/if}
 					</span>
@@ -194,7 +206,7 @@
 						</span>
 						<span class="sr-only">{subtitle}</span>
 						{#if shared}
-							<Share2Icon class="text-muted-foreground size-3 shrink-0" />
+							<Link2Icon class="text-muted-foreground size-3 shrink-0" />
 							<span class="sr-only">Shared</span>
 						{/if}
 					</span>

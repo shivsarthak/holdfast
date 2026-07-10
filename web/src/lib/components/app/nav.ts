@@ -1,5 +1,6 @@
 import FolderIcon from '@lucide/svelte/icons/folder';
 import Link2Icon from '@lucide/svelte/icons/link-2';
+import { ROOT_LABEL } from '$lib/labels';
 import Trash2Icon from '@lucide/svelte/icons/trash-2';
 import UsersIcon from '@lucide/svelte/icons/users';
 import type { Icon } from '@lucide/svelte';
@@ -16,7 +17,7 @@ export interface NavItem {
 // (no group headings). Kept as data so the sidebar and the mobile tab bar stay
 // in sync.
 export const navItems: NavItem[] = [
-	{ label: 'My Files', href: '/', icon: FolderIcon },
+	{ label: ROOT_LABEL, href: '/', icon: FolderIcon },
 	{ label: 'Shared links', href: '/shared', icon: Link2Icon },
 	{ label: 'Trash', href: '/trash', icon: Trash2Icon },
 	{ label: 'Users', href: '/admin', icon: UsersIcon, adminOnly: true }

@@ -37,6 +37,10 @@ export interface ListedFile {
 	name: string;
 	size_bytes: number;
 	content_type: string;
+	/** ISO-8601 timestamp of when the file was first stored. */
+	created_at: string;
+	/** ISO-8601 timestamp of the last change (rename, move, restore). */
+	updated_at: string;
 }
 
 export interface FolderContents {

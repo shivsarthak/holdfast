@@ -91,7 +91,7 @@ ORDER BY lower(name), name`,
 	}
 
 	fileRows, err := a.db.QueryContext(ctx, `
-SELECT files.id, files.folder_id, files.name, files.size_bytes, files.content_type
+SELECT files.id, files.folder_id, files.name, files.size_bytes, files.content_type, files.created_at, files.updated_at
 FROM files
 JOIN folders ON folders.id = files.folder_id AND folders.user_id = files.user_id
 WHERE files.user_id = ?
@@ -107,7 +107,7 @@ ORDER BY lower(files.name), files.name`,
 
 	for fileRows.Next() {
 		var found listedFile
-		if err := fileRows.Scan(&found.ID, &found.FolderID, &found.Name, &found.SizeBytes, &found.ContentType); err != nil {
+		if err := fileRows.Scan(&found.ID, &found.FolderID, &found.Name, &found.SizeBytes, &found.ContentType, &found.CreatedAt, &found.UpdatedAt); err != nil {
 			return response, err
 		}
 		response.Files = append(response.Files, found)

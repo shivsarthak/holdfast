@@ -4,7 +4,6 @@
 	import { browser } from '$app/environment';
 	import { onMount } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
-	import { slide } from 'svelte/transition';
 	import AppHeader from '$lib/components/app/app-header.svelte';
 	import * as Empty from '$lib/components/ui/empty';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
@@ -31,8 +30,10 @@
 	} from '$lib/components/app/file-browser/share-dialog.svelte';
 	import { ITEMS_DRAG_TYPE, type DragPayload } from '$lib/components/app/file-browser/dnd';
 	import FileThumbnail from '$lib/components/app/file-browser/file-thumbnail.svelte';
+	import FilePreview from '$lib/components/app/file-browser/file-preview.svelte';
 	import { fileKind } from '$lib/components/app/file-browser/file-kind';
-	import { formatBytes } from '$lib/format';
+	import { formatBytes, formatDate, formatDateTime } from '$lib/format';
+	import { ROOT_LABEL, folderLabel } from '$lib/labels';
 	import {
 		api,
 		type Folder,
@@ -52,7 +53,8 @@
 	import XIcon from '@lucide/svelte/icons/x';
 	import ArrowUpDownIcon from '@lucide/svelte/icons/arrow-up-down';
 	import UploadCloudIcon from '@lucide/svelte/icons/upload-cloud';
-	import LinkIcon from '@lucide/svelte/icons/link';
+	import EyeIcon from '@lucide/svelte/icons/eye';
+	import Link2Icon from '@lucide/svelte/icons/link-2';
 	import DownloadIcon from '@lucide/svelte/icons/download';
 
 	type Crumb = { label: string; href?: string; dropId?: string };
@@ -76,6 +78,17 @@
 
 	let sortKey = $state<FileSortKey>('name');
 	let sortDir = $state<SortDir>('asc');
+
+	// The staggered tile entrance plays once, on the first folder shown this
+	// visit. Replaying it on every navigation would tax the most repeated
+	// action; the flag flips after the animation window so in-flight tiles
+	// finish undisturbed.
+	let entrancePlayed = $state(false);
+	$effect(() => {
+		if (!contents || entrancePlayed) return;
+		const timer = setTimeout(() => (entrancePlayed = true), 700);
+		return () => clearTimeout(timer);
+	});
 
 	async function load(id: string) {
 		loadError = null;
@@ -117,7 +130,9 @@
 		try {
 			contents = await api.getFolder(currentFolderId);
 		} catch {
-			// Keep showing what we have; the next navigation or retry will recover.
+			// Keep showing what we have rather than blanking the view, but say
+			// so — a silently stale listing would misreport what just happened.
+			toast.error('Couldn’t refresh this folder. Showing the last loaded state.');
 		}
 	}
 
@@ -151,21 +166,60 @@
 		selectedFolders.clear();
 	}
 
-	function toggleFile(id: string, selected: boolean) {
+	// Shift-click selects the range between the last plainly-toggled item (the
+	// anchor) and the clicked one, in display order — folders first, then files,
+	// matching how the grid and list lay them out.
+	let selectionAnchor = $state<{ type: 'file' | 'folder'; id: string } | null>(null);
+
+	const displayOrder = $derived.by(() => [
+		...sortedFolders.map((f) => ({ type: 'folder' as const, id: f.id })),
+		...sortedFiles.map((f) => ({ type: 'file' as const, id: f.id }))
+	]);
+
+	function selectRange(to: { type: 'file' | 'folder'; id: string }) {
+		const fromIdx = selectionAnchor
+			? displayOrder.findIndex(
+					(i) => i.type === selectionAnchor!.type && i.id === selectionAnchor!.id
+				)
+			: -1;
+		const toIdx = displayOrder.findIndex((i) => i.type === to.type && i.id === to.id);
+		if (fromIdx === -1 || toIdx === -1) return false;
+		for (const item of displayOrder.slice(Math.min(fromIdx, toIdx), Math.max(fromIdx, toIdx) + 1)) {
+			if (item.type === 'file') selectedFiles.add(item.id);
+			else selectedFolders.add(item.id);
+		}
+		return true;
+	}
+
+	function toggleFile(id: string, selected: boolean, shift = false) {
+		if (selected && shift && selectRange({ type: 'file', id })) return;
 		if (selected) selectedFiles.add(id);
 		else selectedFiles.delete(id);
+		selectionAnchor = { type: 'file', id };
 	}
 
-	function toggleFolder(id: string, selected: boolean) {
+	function toggleFolder(id: string, selected: boolean, shift = false) {
+		if (selected && shift && selectRange({ type: 'folder', id })) return;
 		if (selected) selectedFolders.add(id);
 		else selectedFolders.delete(id);
+		selectionAnchor = { type: 'folder', id };
 	}
 
-	/** Single-click on a file: select just it, which opens the details panel. */
+	/** Show a file's details panel: select just it (context-menu secondary). */
 	function showDetails(id: string) {
 		selectedFolders.clear();
 		selectedFiles.clear();
 		selectedFiles.add(id);
+	}
+
+	// ── Preview ──────────────────────────────────────────────────────────────
+	// Clicking a file opens it full-screen (the file browser's primary gesture);
+	// the viewer walks the folder's files in the current sort order.
+
+	let previewFile = $state<ListedFile | null>(null);
+
+	function openPreview(file: ListedFile) {
+		previewFile = file;
 	}
 
 	function toggleAll(selected: boolean) {
@@ -186,9 +240,26 @@
 	}
 
 	function onKeydown(event: KeyboardEvent) {
+		// Any open overlay — dialog, menu, the preview — owns the keyboard.
+		// Focus is trapped inside overlays, so the event target tells us.
+		const target = event.target instanceof HTMLElement ? event.target : null;
+		const inOverlay =
+			previewFile ||
+			renameTarget ||
+			pickerRequest ||
+			shareTarget ||
+			target?.closest('[role="dialog"], [role="menu"], [role="alertdialog"]');
+
+		if ((event.metaKey || event.ctrlKey) && event.key === 'a') {
+			// ⌘A selects the folder's contents — unless typing in a field.
+			if (inOverlay || target?.closest('input, textarea, [contenteditable="true"]')) return;
+			event.preventDefault();
+			toggleAll(true);
+			return;
+		}
+
 		if (event.key !== 'Escape') return;
-		// Open dialogs own Escape; only an on-page selection should be cleared.
-		if (renameTarget || pickerRequest || shareTarget || selectionCount === 0) return;
+		if (inOverlay || selectionCount === 0) return;
 		clearSelection();
 	}
 
@@ -293,18 +364,18 @@
 	}
 
 	function onPickerDone(request: PickerRequest, destination: Folder, result: OperationItems) {
-		operationToast(
-			request.op,
-			request,
-			destination.name === '' ? 'Files' : destination.name,
-			result
-		);
+		operationToast(request.op, request, folderLabel(destination), result);
 		clearSelection();
 		refresh();
 	}
 
+	// In-flight guard: rapid clicks on Duplicate would otherwise fan out into
+	// unbounded parallel copies of the same file.
+	const duplicating = new SvelteSet<string>();
+
 	async function duplicate(file: ListedFile) {
-		if (!currentFolderId) return;
+		if (!currentFolderId || duplicating.has(file.id)) return;
+		duplicating.add(file.id);
 		try {
 			const result = await api.copyItems(currentFolderId, { file_ids: [file.id] });
 			const copy = result.files[0];
@@ -316,6 +387,8 @@
 			refresh();
 		} catch (error) {
 			toast.error(error instanceof Error ? error.message : 'Could not duplicate this file.');
+		} finally {
+			duplicating.delete(file.id);
 		}
 	}
 
@@ -340,7 +413,10 @@
 			const first = trashedFiles[0] ?? trashedFolders[0];
 			const what = trashedCount === 1 && first ? `“${first.name}”` : `${trashedCount} items`;
 			toast.success(`Moved ${what} to Trash.`, {
-				action: { label: 'Undo', onClick: () => restoreItems(trashedFiles, trashedFolders) }
+				action: { label: 'Undo', onClick: () => restoreItems(trashedFiles, trashedFolders) },
+				// Higher stakes earn a longer undo window; the Trash page remains
+				// the safety net after the toast is gone.
+				duration: trashedCount > 1 ? 10_000 : undefined
 			});
 		}
 		if (failed > 0) {
@@ -415,12 +491,7 @@
 			contents.ancestors.find((f) => f.id === destinationId);
 		try {
 			const result = await api.moveItems(destinationId, payload);
-			operationToast(
-				'move',
-				requested,
-				destination ? (destination.name === '' ? 'Files' : destination.name) : 'folder',
-				result
-			);
+			operationToast('move', requested, destination ? folderLabel(destination) : 'folder', result);
 			clearSelection();
 			refresh();
 		} catch (error) {
@@ -439,9 +510,7 @@
 	// dragenter/leave firing for descendant elements, so the overlay doesn't flicker.
 	let dragDepth = $state(0);
 	const isDragging = $derived(dragDepth > 0);
-	const dropLabel = $derived(
-		contents && contents.folder.name !== '' ? contents.folder.name : 'Files'
-	);
+	const dropLabel = $derived(contents ? folderLabel(contents.folder) : ROOT_LABEL);
 
 	function draggingFiles(event: DragEvent): boolean {
 		return !!event.dataTransfer && Array.from(event.dataTransfer.types).includes('Files');
@@ -477,15 +546,14 @@
 	}
 
 	const crumbs = $derived.by<Crumb[]>(() => {
-		if (!contents) return [{ label: 'Home' }];
-		const label = (f: Folder) => (f.name === '' ? 'Home' : f.name);
+		if (!contents) return [{ label: ROOT_LABEL }];
 		// Ancestors are drop targets: dragging items onto a crumb moves them up.
 		const trail = contents.ancestors.map((f) => ({
-			label: label(f),
+			label: folderLabel(f),
 			href: hrefFor(f),
 			dropId: f.id
 		}));
-		return [...trail, { label: label(contents.folder) }];
+		return [...trail, { label: folderLabel(contents.folder) }];
 	});
 
 	// Folders always group first and sort by name; a descending name sort from the
@@ -498,7 +566,13 @@
 	const sortedFiles = $derived.by(() => {
 		const files = [...(contents?.files ?? [])];
 		files.sort((a, b) => {
-			const cmp = sortKey === 'size' ? a.size_bytes - b.size_bytes : a.name.localeCompare(b.name);
+			// updated_at is ISO-8601, so plain string comparison orders by time.
+			const cmp =
+				sortKey === 'size'
+					? a.size_bytes - b.size_bytes
+					: sortKey === 'modified'
+						? a.updated_at.localeCompare(b.updated_at)
+						: a.name.localeCompare(b.name);
 			return sortDir === 'asc' ? cmp : -cmp;
 		});
 		return files;
@@ -531,11 +605,6 @@
 	// The item's location as breadcrumb labels — the crumbs already spell it out.
 	const detailsPath = $derived(crumbs.map((c) => c.label).join(' / '));
 
-	// Svelte transitions don't observe prefers-reduced-motion on their own; a
-	// zero duration turns the panel's slide into an instant swap. (SPA-only
-	// app — `ssr = false` — so matchMedia is safe at module scope.)
-	const slideDuration = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 250;
-
 	// Two or more selected keeps the panel open as a selection summary instead:
 	// counts, combined size, and the named items. Actions stay on the bulk bar —
 	// the summary is informational, so the two surfaces complement rather than
@@ -551,6 +620,17 @@
 <svelte:head><title>Files · Cloud</title></svelte:head>
 
 <svelte:window onkeydown={onKeydown} />
+
+<!-- Always-mounted live region: the details panel appears without moving
+     focus (stealing it would yank keyboard users mid-flow), so this announces
+     it to screen readers instead. -->
+<div class="sr-only" role="status">
+	{#if detailsItem}
+		Details panel open for {detailsItem.type === 'file'
+			? detailsItem.file.name
+			: detailsItem.folder.name}
+	{/if}
+</div>
 
 <div class="flex min-h-0 flex-1 items-stretch">
 	<div class="flex min-w-0 flex-1 flex-col overflow-y-auto">
@@ -581,6 +661,7 @@
 								<DropdownMenu.RadioGroup bind:value={sortKey}>
 									<DropdownMenu.RadioItem value="name">Name</DropdownMenu.RadioItem>
 									<DropdownMenu.RadioItem value="size">Size</DropdownMenu.RadioItem>
+									<DropdownMenu.RadioItem value="modified">Modified</DropdownMenu.RadioItem>
 								</DropdownMenu.RadioGroup>
 							</DropdownMenu.Group>
 							<DropdownMenu.Separator />
@@ -707,6 +788,7 @@
 										{folder}
 										shared={sharedFolderIds.has(folder.id)}
 										index={i}
+										animate={!entrancePlayed}
 										onclick={() => open(folder.id)}
 										selected={selectedFolders.has(folder.id)}
 										selectionActive={selectionCount > 0}
@@ -732,13 +814,21 @@
 							>
 								Files
 							</h2>
-							<div class="grid grid-cols-2 gap-3.5 md:grid-cols-3 xl:grid-cols-4">
+							<!-- content-visibility lets the browser skip rendering off-screen
+							     tiles, which keeps very large folders scrollable without a
+							     virtualization dependency; the intrinsic size reserves each
+							     tile's footprint so the scrollbar stays honest. -->
+							<div
+								class="grid grid-cols-2 gap-3.5 *:[content-visibility:auto] *:[contain-intrinsic-size:auto_140px] md:grid-cols-3 xl:grid-cols-4"
+							>
 								{#each sortedFiles as file, i (file.id)}
 									<FileCard
 										{file}
-										onOpen={() => showDetails(file.id)}
+										onOpen={() => openPreview(file)}
+										onDetails={() => showDetails(file.id)}
 										shared={sharedFileIds.has(file.id)}
 										index={i}
+										animate={!entrancePlayed}
 										selected={selectedFiles.has(file.id)}
 										selectionActive={selectionCount > 0}
 										onSelectedChange={(selected) => toggleFile(file.id, selected)}
@@ -766,7 +856,8 @@
 						bind:sortKey
 						bind:sortDir
 						onOpenFolder={open}
-						onOpenFile={(file) => showDetails(file.id)}
+						onOpenFile={openPreview}
+						onDetailsFile={(file) => showDetails(file.id)}
 						{selectedFolders}
 						{selectedFiles}
 						onToggleFolder={toggleFolder}
@@ -809,10 +900,11 @@
 	<!-- Details panel: the design's right-hand column, shown while exactly one
 	     item is selected. It spans the full height of the view — the header row
 	     with Sort / New folder / view toggle lives in the left column, so it
-	     narrows to make space along with the grid. The panel enters and leaves
-	     with an animated width (slide on the x axis) so the layout eases over
-	     instead of snapping; the inner wrapper keeps a fixed width so the
-	     panel's content never squishes mid-animation. The page stays clickable —
+	     narrows to make space along with the grid. The panel appears and leaves
+	     in a single frame, Finder-style: animating its width eased the layout
+	     over 250ms, and controls kept moving under the cursor mid-animation —
+	     a verified source of misclicks. The inner content fades in instead
+	     (opacity only, no layout motion). The page stays clickable —
 	     selecting another item updates the panel in place; Escape or the ✕ clears
 	     the selection to close. Every action reuses the page's existing handlers —
 	     the panel is just a second surface for them. On mobile it overlays as a
@@ -824,10 +916,11 @@
 	     overlay, which would sit over the very checkboxes being ticked. -->
 	{#if detailsItem || multiSelection}
 		{@const item = detailsItem}
+		<!-- Panel actions are the shared Button primitive (outline for the list,
+		     accent for the primary), sized for the panel's action-list rhythm. -->
 		{@const actionCls =
-			'flex h-[35px] w-full items-center gap-2 rounded-lg px-3 text-[13px] font-medium transition-colors focus-visible:ring-ring/50 focus-visible:ring-2 focus-visible:outline-none'}
+			'h-[35px] w-full justify-start gap-2 rounded-lg px-3 text-[13px] shadow-none'}
 		<aside
-			transition:slide={{ axis: 'x', duration: slideDuration }}
 			class="bg-card relative shrink-0 overflow-hidden border-l {multiSelection
 				? 'max-md:hidden'
 				: 'max-md:fixed max-md:top-[54px] max-md:right-0 max-md:bottom-0 max-md:z-30 max-md:max-w-[85vw] max-md:shadow-lg'}"
@@ -835,7 +928,9 @@
 				? `Details for ${item.type === 'file' ? item.file.name : item.folder.name}`
 				: `${selectionCount} items selected`}
 		>
-			<div class="flex h-full w-[280px] flex-col gap-[14px] overflow-y-auto p-[18px]">
+			<div
+				class="animate-in fade-in flex h-full w-[280px] flex-col gap-[14px] overflow-y-auto p-[18px] duration-150 motion-reduce:animate-none"
+			>
 				<!-- Panel header: keeps the close control on the card surface, above the
 				     thumbnail, so it never has to fight the artwork for contrast. -->
 				<div class="flex items-center justify-between">
@@ -845,6 +940,7 @@
 					<button
 						type="button"
 						aria-label="Close details"
+						title="Close details (Esc)"
 						onclick={clearSelection}
 						class="text-muted-foreground hover:text-foreground border-input bg-card hover:bg-secondary focus-visible:ring-ring/50 flex size-7 shrink-0 items-center justify-center rounded-lg border transition-colors focus-visible:ring-2 focus-visible:outline-none"
 					>
@@ -852,14 +948,8 @@
 					</button>
 				</div>
 				{#if multiSelection}
-					<div
-						class="bg-secondary flex h-[120px] shrink-0 flex-col items-center justify-center gap-1 overflow-hidden rounded-[10px] border"
-					>
-						<p class="text-[26px] leading-none font-bold tabular-nums">{selectionCount}</p>
-						<p class="text-muted-foreground text-[11.5px]">items selected</p>
-					</div>
 					<div class="flex flex-col gap-1.5">
-						<p class="text-[15px] font-bold">{selectionCount} selected</p>
+						<p class="text-[15px] font-bold tabular-nums">{selectionCount} selected</p>
 						<div class="text-muted-foreground flex flex-col gap-0.5 font-mono text-[11.5px]">
 							{#if multiSelection.folders.length > 0}
 								<p>
@@ -896,59 +986,79 @@
 					</ul>
 				{:else if item?.type === 'file'}
 					{@const kind = fileKind(item.file.content_type)}
-					<div class="h-[120px] shrink-0 overflow-hidden rounded-[10px] border">
+					<button
+						type="button"
+						aria-label="Preview {item.file.name}"
+						onclick={() => item.type === 'file' && openPreview(item.file)}
+						class="focus-visible:ring-ring/50 hover:border-primary/40 h-[120px] shrink-0 cursor-zoom-in overflow-hidden rounded-[10px] border transition-colors focus-visible:ring-2 focus-visible:outline-none"
+					>
 						{#key item.file.id}
 							<FileThumbnail file={item.file} />
 						{/key}
-					</div>
+					</button>
 					<div class="flex flex-col gap-1.5">
 						<p class="text-[15px] font-bold break-words" title={item.file.name}>{item.file.name}</p>
 						<div class="text-muted-foreground flex flex-col gap-0.5 font-mono text-[11.5px]">
 							<p>{formatBytes(item.file.size_bytes)} · {kind.label}</p>
 							<p class="break-words">{detailsPath}</p>
+							<p title={formatDateTime(item.file.updated_at)}>
+								Modified {formatDate(item.file.updated_at)}
+							</p>
+							<p title={formatDateTime(item.file.created_at)}>
+								Added {formatDate(item.file.created_at)}
+							</p>
 						</div>
 					</div>
 					<div class="flex flex-col gap-1.5 border-t pt-[14px]">
-						<button
-							type="button"
+						<Button
+							variant="secondary"
 							class="{actionCls} bg-accent text-accent-foreground hover:bg-accent/80 font-semibold"
+							onclick={() => item.type === 'file' && openPreview(item.file)}
+						>
+							<EyeIcon class="size-[15px]" />
+							Preview
+						</Button>
+						<Button
+							variant="outline"
+							class="{actionCls} border-input bg-card hover:bg-secondary font-medium"
 							onclick={() => (shareTarget = { type: 'file', file: item.file })}
 						>
-							<LinkIcon class="size-[15px]" />
+							<Link2Icon class="size-[15px]" />
 							Share link
-						</button>
-						<a
+						</Button>
+						<Button
+							variant="outline"
 							href={api.fileDownloadUrl(item.file.id)}
 							download
-							class="{actionCls} border-input bg-card hover:bg-secondary border"
+							class="{actionCls} border-input bg-card hover:bg-secondary font-medium"
 						>
 							<DownloadIcon class="size-[15px]" />
 							Download
-						</a>
-						<button
-							type="button"
-							class="{actionCls} border-input bg-card hover:bg-secondary border"
+						</Button>
+						<Button
+							variant="outline"
+							class="{actionCls} border-input bg-card hover:bg-secondary font-medium"
 							onclick={() => (renameTarget = { type: 'file', file: item.file })}
 						>
 							<PencilIcon class="size-[15px]" />
 							Rename
-						</button>
-						<button
-							type="button"
-							class="{actionCls} border-input bg-card hover:bg-secondary border"
+						</Button>
+						<Button
+							variant="outline"
+							class="{actionCls} border-input bg-card hover:bg-secondary font-medium"
 							onclick={() => requestMove(item)}
 						>
 							<FolderInputIcon class="size-[15px]" />
 							Move to…
-						</button>
-						<button
-							type="button"
-							class="{actionCls} border-input bg-card text-destructive hover:bg-secondary border"
+						</Button>
+						<Button
+							variant="outline"
+							class="{actionCls} border-input bg-card hover:bg-secondary font-medium"
 							onclick={() => requestDelete(item)}
 						>
 							<Trash2Icon class="size-[15px]" />
 							Move to Trash
-						</button>
+						</Button>
 					</div>
 				{:else if item?.type === 'folder'}
 					<div
@@ -966,38 +1076,38 @@
 						</div>
 					</div>
 					<div class="flex flex-col gap-1.5 border-t pt-[14px]">
-						<button
-							type="button"
+						<Button
+							variant="secondary"
 							class="{actionCls} bg-accent text-accent-foreground hover:bg-accent/80 font-semibold"
 							onclick={() => (shareTarget = { type: 'folder', folder: item.folder })}
 						>
-							<LinkIcon class="size-[15px]" />
+							<Link2Icon class="size-[15px]" />
 							Share link
-						</button>
-						<button
-							type="button"
-							class="{actionCls} border-input bg-card hover:bg-secondary border"
+						</Button>
+						<Button
+							variant="outline"
+							class="{actionCls} border-input bg-card hover:bg-secondary font-medium"
 							onclick={() => (renameTarget = { type: 'folder', folder: item.folder })}
 						>
 							<PencilIcon class="size-[15px]" />
 							Rename
-						</button>
-						<button
-							type="button"
-							class="{actionCls} border-input bg-card hover:bg-secondary border"
+						</Button>
+						<Button
+							variant="outline"
+							class="{actionCls} border-input bg-card hover:bg-secondary font-medium"
 							onclick={() => requestMove(item)}
 						>
 							<FolderInputIcon class="size-[15px]" />
 							Move to…
-						</button>
-						<button
-							type="button"
-							class="{actionCls} border-input bg-card text-destructive hover:bg-secondary border"
+						</Button>
+						<Button
+							variant="outline"
+							class="{actionCls} border-input bg-card hover:bg-secondary font-medium"
 							onclick={() => requestDelete(item)}
 						>
 							<Trash2Icon class="size-[15px]" />
 							Move to Trash
-						</button>
+						</Button>
 					</div>
 				{/if}
 			</div>
@@ -1030,35 +1140,46 @@
 			<FolderInputIcon data-icon="inline-start" class="size-[15px]" />
 			<span class="sr-only sm:not-sr-only">Move</span>
 		</Button>
-		<!-- The title lives on the wrapper: a disabled button has pointer-events
-		     off, so a title on the button itself would never surface. -->
-		<span title={selectedFolders.size > 0 ? 'Folders can’t be copied' : undefined}>
+		<!-- Copy is file-only, same as the item menus: it disappears (rather than
+		     disables) while a folder is selected, so the bar and the menus speak
+		     one vocabulary and there's no unreachable disabled control. -->
+		{#if selectedFolders.size === 0}
 			<Button
 				variant="outline"
 				size="sm"
 				class="border-input bg-card h-8 gap-2 rounded-lg font-medium shadow-none"
 				onclick={copySelection}
-				disabled={selectedFolders.size > 0}
 			>
 				<CopyIcon data-icon="inline-start" class="size-[15px]" />
 				<span class="sr-only sm:not-sr-only">Copy</span>
 			</Button>
-		</span>
+		{/if}
 		<Button
 			variant="outline"
 			size="sm"
-			class="border-input bg-card text-destructive h-8 gap-2 rounded-lg font-medium shadow-none"
+			class="border-input bg-card h-8 gap-2 rounded-lg font-medium shadow-none"
 			onclick={deleteSelection}
 		>
 			<Trash2Icon data-icon="inline-start" class="size-[15px]" />
 			<span class="sr-only sm:not-sr-only">Trash</span>
 		</Button>
-		<Button variant="ghost" size="icon-sm" aria-label="Clear selection" onclick={clearSelection}>
+		<Button
+			variant="ghost"
+			size="icon-sm"
+			aria-label="Clear selection"
+			title="Clear selection (Esc)"
+			onclick={clearSelection}
+		>
 			<XIcon />
 		</Button>
 	</div>
 {/if}
 
+<FilePreview
+	bind:file={previewFile}
+	files={sortedFiles}
+	onShare={(file) => (shareTarget = { type: 'file', file })}
+/>
 <ShareDialog bind:target={shareTarget} onchanged={refresh} />
 <RenameDialog bind:target={renameTarget} onrenamed={onRenamed} />
 <FolderPickerDialog bind:request={pickerRequest} ondone={onPickerDone} />

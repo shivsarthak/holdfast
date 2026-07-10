@@ -3,9 +3,10 @@
 	import { api, type Folder, type ListedFile } from '$lib/api';
 	import type { Snippet } from 'svelte';
 	import PencilIcon from '@lucide/svelte/icons/pencil';
-	import Share2Icon from '@lucide/svelte/icons/share-2';
+	import Link2Icon from '@lucide/svelte/icons/link-2';
 	import FolderInputIcon from '@lucide/svelte/icons/folder-input';
 	import FolderOpenIcon from '@lucide/svelte/icons/folder-open';
+	import EyeIcon from '@lucide/svelte/icons/eye';
 	import InfoIcon from '@lucide/svelte/icons/info';
 	import CopyIcon from '@lucide/svelte/icons/copy';
 	import CopyPlusIcon from '@lucide/svelte/icons/copy-plus';
@@ -16,11 +17,12 @@
 	// renders as the trigger (the `children` snippet receives the trigger props to
 	// spread on its root element). Mirrors the kebab menu (item-menu.svelte): the
 	// choices only *request* operations — dialogs and API calls live at the page
-	// level. `onOpen` is the item's primary action (open folder / show details)
+	// level. `onOpen` is the item's primary action (open folder / preview file)
 	// so the menu always leads with it.
 	let {
 		item,
 		onOpen,
+		onDetails,
 		onShare,
 		onRename,
 		onMove,
@@ -30,8 +32,10 @@
 		children
 	}: {
 		item: { type: 'file'; file: ListedFile } | { type: 'folder'; folder: Folder };
-		/** Primary action: open the folder, or show the file's details panel. */
+		/** Primary action: open the folder, or open the file's preview. */
 		onOpen?: () => void;
+		/** Files only: open the details panel (secondary to Preview). */
+		onDetails?: () => void;
 		onShare?: () => void;
 		onRename?: () => void;
 		onMove?: () => void;
@@ -49,25 +53,33 @@
 		{/snippet}
 	</ContextMenu.Trigger>
 	<ContextMenu.Content class="w-48 rounded-[11px] shadow-lg">
-		{#if onOpen}
+		{#if onOpen || (item.type === 'file' && onDetails)}
 			<ContextMenu.Group>
-				<ContextMenu.Item onSelect={onOpen}>
-					{#if item.type === 'folder'}
-						<FolderOpenIcon data-icon="inline-start" />
-						Open
-					{:else}
+				{#if onOpen}
+					<ContextMenu.Item onSelect={onOpen}>
+						{#if item.type === 'folder'}
+							<FolderOpenIcon data-icon="inline-start" />
+							Open
+						{:else}
+							<EyeIcon data-icon="inline-start" />
+							Preview
+						{/if}
+					</ContextMenu.Item>
+				{/if}
+				{#if item.type === 'file' && onDetails}
+					<ContextMenu.Item onSelect={onDetails}>
 						<InfoIcon data-icon="inline-start" />
 						Show details
-					{/if}
-				</ContextMenu.Item>
+					</ContextMenu.Item>
+				{/if}
 			</ContextMenu.Group>
 			<ContextMenu.Separator />
 		{/if}
 		{#if onShare}
 			<ContextMenu.Group>
 				<ContextMenu.Item onSelect={onShare}>
-					<Share2Icon data-icon="inline-start" />
-					Share…
+					<Link2Icon data-icon="inline-start" />
+					Share link
 				</ContextMenu.Item>
 			</ContextMenu.Group>
 			<ContextMenu.Separator />
@@ -119,7 +131,9 @@
 		{#if onDelete}
 			<ContextMenu.Separator />
 			<ContextMenu.Group>
-				<ContextMenu.Item variant="destructive" onSelect={onDelete}>
+				<!-- Not destructive-red: trashing is undoable (toast Undo + the Trash
+				     page). Red stays reserved for permanent actions like Empty Trash. -->
+				<ContextMenu.Item onSelect={onDelete}>
 					<Trash2Icon data-icon="inline-start" />
 					Move to Trash
 				</ContextMenu.Item>

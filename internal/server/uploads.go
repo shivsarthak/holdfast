@@ -26,6 +26,8 @@ type fileRecord struct {
 	Name        string `json:"name"`
 	SizeBytes   int64  `json:"size_bytes"`
 	ContentType string `json:"content_type"`
+	CreatedAt   string `json:"created_at"`
+	UpdatedAt   string `json:"updated_at"`
 }
 
 type uploadSession struct {
@@ -325,9 +327,16 @@ func (a *App) serveFileDownload(w http.ResponseWriter, r *http.Request, file fil
 		respondError(w, http.StatusInternalServerError, "stat file")
 		return
 	}
+	// The in-app viewer loads files in <img>/<video>/<iframe> frames, where an
+	// attachment disposition would force a download (PDFs especially); it asks
+	// for inline explicitly. Plain downloads keep the attachment default.
+	disposition := "attachment"
+	if r.URL.Query().Get("disposition") == "inline" {
+		disposition = "inline"
+	}
 	w.Header().Set("Content-Type", file.ContentType)
 	w.Header().Set("Content-Length", strconv.FormatInt(file.SizeBytes, 10))
-	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": file.Name}))
+	w.Header().Set("Content-Disposition", mime.FormatMediaType(disposition, map[string]string{"filename": file.Name}))
 	http.ServeContent(w, r, file.Name, stat.ModTime(), diskFile)
 }
 
@@ -500,7 +509,7 @@ FROM (
 
 func (a *App) listChildFiles(ctx context.Context, userID, folderID string) ([]listedFile, error) {
 	rows, err := a.db.QueryContext(ctx, `
-SELECT id, folder_id, name, size_bytes, content_type
+SELECT id, folder_id, name, size_bytes, content_type, created_at, updated_at
 FROM files
 WHERE user_id = ? AND folder_id = ? AND deleted_at IS NULL
 ORDER BY lower(name), name`,
@@ -513,7 +522,7 @@ ORDER BY lower(name), name`,
 	files := []listedFile{}
 	for rows.Next() {
 		var file listedFile
-		if err := rows.Scan(&file.ID, &file.FolderID, &file.Name, &file.SizeBytes, &file.ContentType); err != nil {
+		if err := rows.Scan(&file.ID, &file.FolderID, &file.Name, &file.SizeBytes, &file.ContentType, &file.CreatedAt, &file.UpdatedAt); err != nil {
 			return nil, err
 		}
 		files = append(files, file)
@@ -527,11 +536,11 @@ ORDER BY lower(name), name`,
 func (a *App) readOwnedFile(ctx context.Context, reader folderReader, userID, fileID string) (fileRecord, error) {
 	var file fileRecord
 	err := reader.QueryRowContext(ctx, `
-SELECT id, user_id, folder_id, name, size_bytes, content_type
+SELECT id, user_id, folder_id, name, size_bytes, content_type, created_at, updated_at
 FROM files
 WHERE id = ? AND user_id = ? AND deleted_at IS NULL`,
 		fileID, userID,
-	).Scan(&file.ID, &file.UserID, &file.FolderID, &file.Name, &file.SizeBytes, &file.ContentType)
+	).Scan(&file.ID, &file.UserID, &file.FolderID, &file.Name, &file.SizeBytes, &file.ContentType, &file.CreatedAt, &file.UpdatedAt)
 	return file, err
 }
 

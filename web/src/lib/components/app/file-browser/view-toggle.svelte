@@ -25,10 +25,10 @@
 		if (next === 'grid' || next === 'list') value = next;
 	}}
 >
-	<ToggleGroup.Item value="grid" aria-label="Grid view" class={itemCls}>
+	<ToggleGroup.Item value="grid" aria-label="Grid view" title="Grid view" class={itemCls}>
 		<LayoutGridIcon class="size-[15px]" />
 	</ToggleGroup.Item>
-	<ToggleGroup.Item value="list" aria-label="List view" class={itemCls}>
+	<ToggleGroup.Item value="list" aria-label="List view" title="List view" class={itemCls}>
 		<ListIcon class="size-[15px]" />
 	</ToggleGroup.Item>
 </ToggleGroup.Root>

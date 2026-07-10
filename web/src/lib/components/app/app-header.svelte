@@ -1,7 +1,9 @@
 <script lang="ts">
+	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
 	import { draggingItems } from '$lib/components/app/file-browser/dnd';
 	import { cn } from '$lib/utils';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
+	import EllipsisIcon from '@lucide/svelte/icons/ellipsis';
 	import type { Snippet } from 'svelte';
 
 	export interface Crumb {
@@ -45,6 +47,20 @@
 		dropCrumbId = null;
 		oncrumbdrop(dropId);
 	}
+
+	// Deep trails collapse their middle: past four crumbs, per-crumb truncation
+	// squeezes every label toward zero width on one line. The first crumb and
+	// the last two stay visible; the rest fold into an ellipsis menu of links.
+	const collapsed = $derived.by(() => {
+		if (crumbs.length <= 4) return null;
+		return {
+			head: crumbs[0],
+			hidden: crumbs.slice(1, -2),
+			tail: crumbs.slice(-2)
+		};
+	});
+
+	const visibleCrumbs = $derived(collapsed ? [collapsed.head, ...collapsed.tail] : crumbs);
 </script>
 
 <div class="flex shrink-0 items-center justify-between gap-3 px-4 pt-5 md:px-6">
@@ -52,8 +68,31 @@
 	     name shortens with an ellipsis instead of wrapping the row or pushing
 	     the actions off-screen on small viewports. -->
 	<nav aria-label="Breadcrumb" class="flex min-w-0 items-center gap-[7px] text-[15px]">
-		{#each crumbs as crumb, i (i)}
-			{#if i === crumbs.length - 1}
+		{#each visibleCrumbs as crumb, i (i)}
+			{#if collapsed && i === 1}
+				<!-- The folded middle: an ellipsis menu of the hidden ancestors. -->
+				<DropdownMenu.Root>
+					<DropdownMenu.Trigger
+						class="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 flex size-6 shrink-0 items-center justify-center rounded-md transition-colors focus-visible:ring-2 focus-visible:outline-none"
+						aria-label="Show {collapsed.hidden.length} more levels"
+					>
+						<EllipsisIcon class="size-4" />
+					</DropdownMenu.Trigger>
+					<DropdownMenu.Content align="start" class="max-w-56">
+						{#each collapsed.hidden as hiddenCrumb, j (j)}
+							<DropdownMenu.Item>
+								{#snippet child({ props })}
+									<a href={hiddenCrumb.href} {...props}>
+										<span class="truncate">{hiddenCrumb.label}</span>
+									</a>
+								{/snippet}
+							</DropdownMenu.Item>
+						{/each}
+					</DropdownMenu.Content>
+				</DropdownMenu.Root>
+				<ChevronRightIcon class="text-muted-foreground size-3 shrink-0" />
+			{/if}
+			{#if i === visibleCrumbs.length - 1}
 				<span aria-current="page" class="min-w-0 truncate font-bold">{crumb.label}</span>
 			{:else if crumb.href}
 				<span
@@ -76,7 +115,7 @@
 			{:else}
 				<span class="text-muted-foreground min-w-0 truncate">{crumb.label}</span>
 			{/if}
-			{#if i < crumbs.length - 1}
+			{#if i < visibleCrumbs.length - 1}
 				<ChevronRightIcon class="text-muted-foreground size-3 shrink-0" />
 			{/if}
 		{/each}

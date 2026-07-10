@@ -9,7 +9,7 @@
 	import { api, type OwnedShareLink } from '$lib/api';
 	import { formatDate, formatDateTime } from '$lib/format';
 	import { toast } from 'svelte-sonner';
-	import Share2Icon from '@lucide/svelte/icons/share-2';
+	import Link2Icon from '@lucide/svelte/icons/link-2';
 	import FileIcon from '@lucide/svelte/icons/file';
 	import FolderIcon from '@lucide/svelte/icons/folder';
 	import CopyIcon from '@lucide/svelte/icons/copy';
@@ -102,7 +102,7 @@
 	{#if loadError}
 		<Empty.Root>
 			<Empty.Header>
-				<Empty.Media variant="icon"><Share2Icon /></Empty.Media>
+				<Empty.Media variant="icon"><Link2Icon /></Empty.Media>
 				<Empty.Title>Couldn't load shared items</Empty.Title>
 				<Empty.Description>{loadError}</Empty.Description>
 			</Empty.Header>
@@ -113,7 +113,7 @@
 	{:else if isEmpty}
 		<Empty.Root>
 			<Empty.Header>
-				<Empty.Media variant="icon"><Share2Icon /></Empty.Media>
+				<Empty.Media variant="icon"><Link2Icon /></Empty.Media>
 				<Empty.Title>Nothing shared yet</Empty.Title>
 				<Empty.Description>
 					Share a file or folder from its actions menu and every active link will show up here —

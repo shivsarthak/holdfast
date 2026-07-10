@@ -4,7 +4,7 @@
 	import { Button } from '$lib/components/ui/button';
 	import { api, type Folder, type ListedFile } from '$lib/api';
 	import PencilIcon from '@lucide/svelte/icons/pencil';
-	import Share2Icon from '@lucide/svelte/icons/share-2';
+	import Link2Icon from '@lucide/svelte/icons/link-2';
 	import FolderInputIcon from '@lucide/svelte/icons/folder-input';
 	import CopyIcon from '@lucide/svelte/icons/copy';
 	import CopyPlusIcon from '@lucide/svelte/icons/copy-plus';
@@ -58,8 +58,8 @@
 		{#if onShare}
 			<DropdownMenu.Group>
 				<DropdownMenu.Item onSelect={onShare}>
-					<Share2Icon data-icon="inline-start" />
-					Share…
+					<Link2Icon data-icon="inline-start" />
+					Share link
 				</DropdownMenu.Item>
 			</DropdownMenu.Group>
 			<DropdownMenu.Separator />
@@ -104,7 +104,9 @@
 		{/if}
 		<DropdownMenu.Separator />
 		<DropdownMenu.Group>
-			<DropdownMenu.Item variant="destructive" onSelect={onDelete}>
+			<!-- Not destructive-red: trashing is undoable (toast Undo + the Trash
+			     page). Red stays reserved for permanent actions like Empty Trash. -->
+			<DropdownMenu.Item onSelect={onDelete}>
 				<Trash2Icon data-icon="inline-start" />
 				Move to Trash
 			</DropdownMenu.Item>

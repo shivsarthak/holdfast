@@ -724,6 +724,8 @@ func listedFileFromRecord(file fileRecord) listedFile {
 		Name:        file.Name,
 		SizeBytes:   file.SizeBytes,
 		ContentType: file.ContentType,
+		CreatedAt:   file.CreatedAt,
+		UpdatedAt:   file.UpdatedAt,
 	}
 }
 

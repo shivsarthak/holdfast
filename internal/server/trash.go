@@ -483,11 +483,11 @@ WHERE user_id = ? AND folder_id IN (SELECT id FROM subtree) AND deleted_at = ?`,
 func (a *App) readTrashedFile(ctx context.Context, tx *sql.Tx, userID, fileID string) (fileRecord, error) {
 	var file fileRecord
 	err := tx.QueryRowContext(ctx, `
-SELECT id, user_id, folder_id, name, size_bytes, content_type
+SELECT id, user_id, folder_id, name, size_bytes, content_type, created_at, updated_at
 FROM files
 WHERE id = ? AND user_id = ? AND deleted_at IS NOT NULL`,
 		fileID, userID,
-	).Scan(&file.ID, &file.UserID, &file.FolderID, &file.Name, &file.SizeBytes, &file.ContentType)
+	).Scan(&file.ID, &file.UserID, &file.FolderID, &file.Name, &file.SizeBytes, &file.ContentType, &file.CreatedAt, &file.UpdatedAt)
 	return file, err
 }
 

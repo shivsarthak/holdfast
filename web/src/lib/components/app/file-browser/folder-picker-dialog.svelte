@@ -14,6 +14,7 @@
 		type OperationItems
 	} from '$lib/api';
 	import { toast } from 'svelte-sonner';
+	import { folderLabel } from '$lib/labels';
 	import FolderIcon from '@lucide/svelte/icons/folder';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import FolderOpenIcon from '@lucide/svelte/icons/folder-open';
@@ -59,8 +60,6 @@
 		}
 		return `${itemCount} items`;
 	});
-
-	const label = (f: Folder) => (f.name === '' ? 'Files' : f.name);
 
 	// Start browsing where the items live each time the picker opens.
 	$effect(() => {
@@ -153,7 +152,7 @@
 										class="text-muted-foreground hover:text-foreground h-7 px-1.5 font-normal"
 										onclick={() => (browseId = ancestor.id)}
 									>
-										{label(ancestor)}
+										{folderLabel(ancestor)}
 									</Button>
 								</Breadcrumb.Item>
 								<Breadcrumb.Separator>
@@ -161,7 +160,7 @@
 								</Breadcrumb.Separator>
 							{/each}
 							<Breadcrumb.Item>
-								<Breadcrumb.Page>{label(contents.folder)}</Breadcrumb.Page>
+								<Breadcrumb.Page>{folderLabel(contents.folder)}</Breadcrumb.Page>
 							</Breadcrumb.Item>
 						</Breadcrumb.List>
 					</Breadcrumb.Root>
