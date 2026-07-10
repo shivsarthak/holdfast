@@ -1,4 +1,4 @@
-// Public entry point for the Cloud API client. Import the grouped `api` object
+// Public entry point for the Holdfast API client. Import the grouped `api` object
 // (`import { api } from '$lib/api'`) or individual helpers as needed.
 
 import * as auth from './auth';

@@ -1,6 +1,6 @@
-# Cloud — web
+# Holdfast — web
 
-The SvelteKit frontend for Cloud: a fast, self-hostable file-storage dashboard.
+The SvelteKit frontend for Holdfast: a fast, self-hostable file-storage dashboard.
 Built to static assets and served by the Go backend in production.
 
 - **Stack:** SvelteKit (Svelte 5 runes) · shadcn-svelte · Tailwind CSS v4 · Lucide
@@ -16,7 +16,7 @@ Run the Go backend (defaults to `:8080`), then start the dev server — it proxi
 pnpm install
 pnpm dev                       # http://localhost:5173
 # point at a non-default backend:
-CLOUD_BACKEND_ORIGIN=http://localhost:9000 pnpm dev
+HOLDFAST_BACKEND_ORIGIN=http://localhost:9000 pnpm dev
 ```
 
 First run: with no Admin yet, any route sends you to `/setup` to create the

@@ -40,8 +40,8 @@ func TestLoadFromEnvDefaults(t *testing.T) {
 func TestLoadFromEnvOverrides(t *testing.T) {
 	values := map[string]string{
 		EnvPort:               "9090",
-		EnvDataDir:            "/tmp/cloud-data",
-		EnvPublicBaseURL:      "https://cloud.example/base/",
+		EnvDataDir:            "/tmp/holdfast-data",
+		EnvPublicBaseURL:      "https://holdfast.example/base/",
 		EnvTrashRetention:     "24h",
 		EnvTrashPurgeInterval: "5m",
 		EnvReconcileInterval:  "10m",
@@ -58,13 +58,13 @@ func TestLoadFromEnvOverrides(t *testing.T) {
 	if cfg.Port != "9090" {
 		t.Fatalf("Port = %q", cfg.Port)
 	}
-	if cfg.DataDir != "/tmp/cloud-data" {
+	if cfg.DataDir != "/tmp/holdfast-data" {
 		t.Fatalf("DataDir = %q", cfg.DataDir)
 	}
-	if cfg.DBPath != filepath.Join("/tmp/cloud-data", DBFileName) {
+	if cfg.DBPath != filepath.Join("/tmp/holdfast-data", DBFileName) {
 		t.Fatalf("DBPath = %q", cfg.DBPath)
 	}
-	if got := cfg.PublicBaseURL.String(); got != "https://cloud.example/base" {
+	if got := cfg.PublicBaseURL.String(); got != "https://holdfast.example/base" {
 		t.Fatalf("PublicBaseURL = %q", got)
 	}
 	if !cfg.PublicBaseURLConfigured {
@@ -92,7 +92,7 @@ func TestLoadFromEnvRejectsInvalidValues(t *testing.T) {
 		},
 		{
 			name:   "public base url scheme",
-			values: map[string]string{EnvPublicBaseURL: "ftp://cloud.example"},
+			values: map[string]string{EnvPublicBaseURL: "ftp://holdfast.example"},
 		},
 		{
 			name:   "public base url host",

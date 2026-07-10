@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/shivsarthak/cloud/internal/testutil"
+	"github.com/shivsarthak/holdfast/internal/testutil"
 )
 
 type folderResponse struct {

@@ -22,7 +22,7 @@ export default defineConfig({
 	projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
 	webServer: {
 		command: 'npm run build && npm run preview',
-		env: { CLOUD_BACKEND_ORIGIN: 'http://127.0.0.1:9' },
+		env: { HOLDFAST_BACKEND_ORIGIN: 'http://127.0.0.1:9' },
 		port: PORT,
 		reuseExistingServer: !process.env.CI,
 		timeout: 120_000

@@ -32,7 +32,7 @@ The runner creates missing `agent-*` labels automatically.
 Show the next eligible issue without running Codex:
 
 ```bash
-python3 scripts/agent-loop.py --repo shivsarthak/cloud --dry-run
+python3 scripts/agent-loop.py --repo shivsarthak/holdfast --dry-run
 ```
 
 For the current queue, the first real implementation issue should be `#2`.
@@ -40,7 +40,7 @@ For the current queue, the first real implementation issue should be `#2`.
 ## Run one issue
 
 ```bash
-python3 scripts/agent-loop.py --repo shivsarthak/cloud --max-tasks 1
+python3 scripts/agent-loop.py --repo shivsarthak/holdfast --max-tasks 1
 ```
 
 The runner will:
@@ -76,7 +76,7 @@ Use one task per run until the first few backend slices are stable. Later, a
 larger batch can be run:
 
 ```bash
-python3 scripts/agent-loop.py --repo shivsarthak/cloud --max-tasks 3
+python3 scripts/agent-loop.py --repo shivsarthak/holdfast --max-tasks 3
 ```
 
 If verification fails, the runner gives Codex the logs once by default. If the

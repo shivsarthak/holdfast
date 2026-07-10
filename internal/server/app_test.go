@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/shivsarthak/cloud/internal/testutil"
+	"github.com/shivsarthak/holdfast/internal/testutil"
 )
 
 func TestHealthz(t *testing.T) {
@@ -42,7 +42,7 @@ func TestForwardedHeadersSetRequestOrigin(t *testing.T) {
 		t.Fatalf("NewRequest: %v", err)
 	}
 	req.Header.Set("X-Forwarded-Proto", "https")
-	req.Header.Set("X-Forwarded-Host", "cloud.example")
+	req.Header.Set("X-Forwarded-Host", "holdfast.example")
 
 	resp, err := h.Client().Do(req)
 	if err != nil {
@@ -54,7 +54,7 @@ func TestForwardedHeadersSetRequestOrigin(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read body: %v", err)
 	}
-	if got, want := string(body), "https cloud.example https://cloud.example true"; got != want {
+	if got, want := string(body), "https holdfast.example https://holdfast.example true"; got != want {
 		t.Fatalf("origin = %q, want %q", got, want)
 	}
 }

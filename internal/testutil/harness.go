@@ -9,9 +9,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/shivsarthak/cloud/internal/config"
-	"github.com/shivsarthak/cloud/internal/db"
-	"github.com/shivsarthak/cloud/internal/server"
+	"github.com/shivsarthak/holdfast/internal/config"
+	"github.com/shivsarthak/holdfast/internal/db"
+	"github.com/shivsarthak/holdfast/internal/server"
 )
 
 type Harness struct {

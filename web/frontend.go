@@ -1,5 +1,5 @@
 // Package frontend exposes the SvelteKit production build for embedding in the
-// Cloud binary. Run `make build` to populate build/ before compiling a release.
+// Holdfast binary. Run `make build` to populate build/ before compiling a release.
 package frontend
 
 import (

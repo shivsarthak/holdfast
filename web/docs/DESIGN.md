@@ -1,68 +1,68 @@
 ---
-name: Cloud (working name)
+name: Holdfast
 description: Warm, flat, bordered file-storage dashboard — one working blue, Instrument Sans UI, JetBrains Mono machine values
 colors:
-  working-blue: "oklch(0.52 0.15 250)"
-  working-blue-dark: "oklch(0.68 0.13 250)"
-  warm-concrete: "#f4f4f2"
-  ink: "#1d1f24"
-  surface-white: "#ffffff"
-  putty: "#ebebe8"
-  muted-text: "#75787f"
-  hairline: "#e2e2de"
-  input-stroke: "#d4d4cf"
-  blue-wash: "oklch(0.94 0.03 250)"
-  blue-wash-ink: "oklch(0.45 0.15 250)"
-  destructive: "oklch(0.52 0.15 25)"
-  night-bg: "#131519"
-  night-surface: "#1c1f24"
-  night-ink: "#e8eaed"
+  working-blue: 'oklch(0.52 0.15 250)'
+  working-blue-dark: 'oklch(0.68 0.13 250)'
+  warm-concrete: '#f4f4f2'
+  ink: '#1d1f24'
+  surface-white: '#ffffff'
+  putty: '#ebebe8'
+  muted-text: '#75787f'
+  hairline: '#e2e2de'
+  input-stroke: '#d4d4cf'
+  blue-wash: 'oklch(0.94 0.03 250)'
+  blue-wash-ink: 'oklch(0.45 0.15 250)'
+  destructive: 'oklch(0.52 0.15 25)'
+  night-bg: '#131519'
+  night-surface: '#1c1f24'
+  night-ink: '#e8eaed'
 typography:
   body:
-    fontFamily: "Instrument Sans Variable, sans-serif"
-    fontSize: "13.5px"
+    fontFamily: 'Instrument Sans Variable, sans-serif'
+    fontSize: '13.5px'
     fontWeight: 400
     lineHeight: 1.5
   title:
-    fontFamily: "Instrument Sans Variable, sans-serif"
-    fontSize: "15px"
+    fontFamily: 'Instrument Sans Variable, sans-serif'
+    fontSize: '15px'
     fontWeight: 600
   label:
-    fontFamily: "Instrument Sans Variable, sans-serif"
-    fontSize: "13.5px"
+    fontFamily: 'Instrument Sans Variable, sans-serif'
+    fontSize: '13.5px'
     fontWeight: 500
   machine:
-    fontFamily: "JetBrains Mono Variable, ui-monospace, monospace"
-    fontSize: "12px"
+    fontFamily: 'JetBrains Mono Variable, ui-monospace, monospace'
+    fontSize: '12px'
 rounded:
-  sm: "6px"
-  md: "8px"
-  lg: "10px"
-  xl: "14px"
+  sm: '6px'
+  md: '8px'
+  lg: '10px'
+  xl: '14px'
 spacing:
-  base: "0.25rem"
-  gutter-mobile: "16px"
-  gutter-desktop: "24px"
+  base: '0.25rem'
+  gutter-mobile: '16px'
+  gutter-desktop: '24px'
 components:
   button-primary:
-    backgroundColor: "{colors.working-blue}"
-    textColor: "#ffffff"
-    rounded: "{rounded.md}"
+    backgroundColor: '{colors.working-blue}'
+    textColor: '#ffffff'
+    rounded: '{rounded.md}'
   button-secondary:
-    backgroundColor: "{colors.putty}"
-    textColor: "{colors.ink}"
-    rounded: "{rounded.md}"
+    backgroundColor: '{colors.putty}'
+    textColor: '{colors.ink}'
+    rounded: '{rounded.md}'
   card:
-    backgroundColor: "{colors.surface-white}"
-    textColor: "{colors.ink}"
-    rounded: "{rounded.lg}"
+    backgroundColor: '{colors.surface-white}'
+    textColor: '{colors.ink}'
+    rounded: '{rounded.lg}'
   input:
-    backgroundColor: "{colors.surface-white}"
-    textColor: "{colors.ink}"
-    rounded: "{rounded.md}"
+    backgroundColor: '{colors.surface-white}'
+    textColor: '{colors.ink}'
+    rounded: '{rounded.md}'
 ---
 
-# Design System: Cloud (working name)
+# Design System: Holdfast
 
 ## 1. Overview
 
@@ -83,6 +83,7 @@ else. Familiarity is earned by executing standard file-tool patterns precisely, 
 by inventing affordances.
 
 **Key Characteristics:**
+
 - Warm-concrete surfaces separated by hairline borders; white raised panels
 - One working blue, used only where work happens (actions, selection, focus, folders)
 - Instrument Sans UI text at a compact 13.5px base; JetBrains Mono for machine values
@@ -95,6 +96,7 @@ by inventing affordances.
 A restrained palette: warm neutrals carry the room, one blue does all the work.
 
 ### Primary
+
 - **Working Blue** (oklch(0.52 0.15 250), dark mode oklch(0.68 0.13 250)): primary
   actions, active nav, selection, focus rings, the brand mark, and folder icon chips.
   It marks where work happens — never decoration.
@@ -103,6 +105,7 @@ A restrained palette: warm neutrals carry the room, one blue does all the work.
   working blue, not a second color.
 
 ### Neutral
+
 - **Warm Concrete** (#f4f4f2): the page background. Warm plaster-grey, not cream.
 - **Surface White** (#ffffff): raised panels — cards, dialogs, popovers, sidebar, topbar.
 - **Ink** (#1d1f24): primary text on light surfaces.
@@ -116,6 +119,7 @@ A restrained palette: warm neutrals carry the room, one blue does all the work.
   `dark:` color overrides.
 
 ### Named Rules
+
 **The One Blue Rule.** Working Blue is the only accent. If a second accent seems
 needed, the answer is a blue tint (Blue Wash), a neutral, or nothing. Semantic red
 (oklch(0.52 0.15 25)) exists solely for destructive actions and errors.
@@ -136,6 +140,7 @@ machine values: file sizes, dates, paths, share tokens, storage figures. The pai
 reads as a careful tool, not a document.
 
 ### Hierarchy
+
 - **Title** (600, 15px): page titles in the header bar, dialog titles, the brand
   wordmark (700).
 - **Body** (400, 13.5px, 1.5): default UI text, file names, descriptions, form values.
@@ -144,6 +149,7 @@ reads as a careful tool, not a document.
   anywhere the value comes from the machine rather than the user.
 
 ### Named Rules
+
 **The Mono Ledger Rule.** If the backend computed it (bytes, timestamps, IDs, URLs),
 it renders in JetBrains Mono. If a human typed it (file names, usernames), it renders
 in Instrument Sans. No exceptions, no display fonts anywhere.
@@ -157,12 +163,14 @@ large shadows on true overlays (dialogs, popovers, command palette, transfer tra
 Dark mode deepens shadow opacity but never adds glow.
 
 ### Shadow Vocabulary
+
 - **Rest** (none, `border: 1px solid #e2e2de`): all panels, cards, tables at rest.
 - **Hover lift** (`box-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.06), 0 1px 2px -1px rgb(0 0 0 / 0.06)` + `-translate-y-px`): interactive tiles (FolderCard, FileCard).
 - **Overlay** (`box-shadow: 0 16px 40px rgb(0 0 0 / 0.16)`): dialogs, dropdowns,
   popovers, the command palette, the transfer tray.
 
 ### Named Rules
+
 **The Earned Depth Rule.** No shadow without a reason: rest = border only, hover =
 small lift, overlay = big soft shadow. Never stack a shadow on a bordered card at rest.
 
@@ -175,6 +183,7 @@ Components come from shadcn-svelte (configured in `components.json`, generated i
 controls, same icon set (Lucide) on every screen.
 
 ### Buttons
+
 - **Shape:** gently rounded (8px)
 - **Primary:** Working Blue fill, white text — one per surface, on the primary action.
 - **Secondary/Ghost:** Putty fill or borderless; Ink text.
@@ -185,6 +194,7 @@ controls, same icon set (Lucide) on every screen.
   what is deleted and that it can't be undone — never fired on a single click.
 
 ### Cards / Containers
+
 - **Corner Style:** 10px radius
 - **Background:** Surface White on Warm Concrete
 - **Shadow Strategy:** border at rest, lift on hover (see Elevation)
@@ -192,6 +202,7 @@ controls, same icon set (Lucide) on every screen.
 - **Internal Padding:** Tailwind scale, `gap-6 p-4 md:p-6` as the page-content standard
 
 ### Inputs / Fields
+
 - **Style:** Surface White, 1px Input Stroke (#d4d4cf), 8px radius
 - **Focus:** Working Blue ring
 - **Forms:** `Field.FieldGroup` + `Field.Field`; validation sets `data-invalid` on the
@@ -199,6 +210,7 @@ controls, same icon set (Lucide) on every screen.
 - **Error:** inline message via the Field pattern, destructive color
 
 ### Navigation (the shell)
+
 - **Topbar:** full-width 54px Surface White bar — brand mark (Working Blue chip +
   wordmark) left, a dead-center 440px search command field (desktop; drops into flex
   flow below `md`), theme toggle and account avatar right.
@@ -210,8 +222,10 @@ controls, same icon set (Lucide) on every screen.
   fastest path to any file.
 
 ### File Browser (signature component set)
+
 The canonical design language for any surface listing folders/files — reuse
 `src/lib/components/app/file-browser/*`, never hand-roll rows:
+
 - **FolderCard** — grid tile: Working Blue icon chip (`bg-primary/10` +
   `text-primary`), name, subtitle, hover lift with reveal chevron. Folders carry the
   blue; files do not.
@@ -227,6 +241,7 @@ The canonical design language for any surface listing folders/files — reuse
 - **ViewToggle** — grid/list segmented control, grid default, persisted to localStorage.
 
 ### Every data surface (the four states)
+
 - **Loading** — skeletons shaped like the loaded content, never a centered spinner.
 - **Empty** — `Empty.Root` with icon, title, one-line description, and a teaching action.
 - **Error** — `Empty.Root` "Couldn't load …" with the message and a **Retry** button;
@@ -235,6 +250,7 @@ The canonical design language for any surface listing folders/files — reuse
   (svelte-sonner, mounted once).
 
 ### Auth & Share surfaces
+
 `/login` and `/setup` share one centered `bg-muted` column layout (logo mark + wordmark
 over a Card). The public share page (`/share/[token]`) is app-chrome-free and must hold
 up for a stranger: honest states for revoked (404), trashed (410), and error; plain
@@ -243,6 +259,7 @@ links for downloads.
 ## 6. Do's and Don'ts
 
 ### Do:
+
 - **Do** reference every color through semantic tokens (`bg-background`,
   `text-muted-foreground`); the variables in `layout.css` are the single source.
 - **Do** set machine values (sizes, dates, paths, tokens) in JetBrains Mono.
@@ -256,6 +273,7 @@ links for downloads.
   already does) and keep transitions in the 150–250ms band.
 
 ### Don't:
+
 - **Don't** introduce consumer-cloud upsell chrome — no storage-plan banners or
   "upgrade" nags; this is self-hosted.
 - **Don't** build over-decorated dashboards: no gradient heroes, glassmorphism, neon

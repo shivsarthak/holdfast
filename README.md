@@ -1,6 +1,6 @@
-# Cloud
+# Holdfast
 
-Cloud is a self-hostable file storage service distributed as a Docker image or a single
+Holdfast is a self-hostable file storage service distributed as a Docker image or a single
 binary. The database is authoritative for the File and Folder tree, and the on-disk tree
 under the data directory is a mirror.
 
@@ -28,7 +28,7 @@ Docker is the recommended distribution and has no host dependencies beyond Docke
 build the bare binary from source, install Go 1.24 or newer, Node.js 24, and pnpm 10.
 
 The Docker image includes `ffmpeg` for video Previews and `pdftoppm` from poppler for PDF
-Previews. They are optional when using the bare binary: Cloud detects them on `PATH` and
+Previews. They are optional when using the bare binary: Holdfast detects them on `PATH` and
 degrades to in-process image thumbnails and type icons when they are absent.
 
 SQLite is embedded through the pure-Go `modernc.org/sqlite` driver, so no separate
@@ -39,8 +39,8 @@ SQLite server is required.
 Build and run the primary full-Preview image:
 
 ```sh
-docker build -t cloud .
-docker run --name cloud -p 8080:8080 -v cloud-data:/data cloud
+docker build -t holdfast .
+docker run --name holdfast -p 8080:8080 -v holdfast-data:/data holdfast
 ```
 
 Open `http://localhost:8080`. The named volume persists the SQLite database, mirrored
@@ -48,9 +48,9 @@ Files, Upload state, Trash, and cached Previews across container replacements. F
 public deployment, set the public URL explicitly:
 
 ```sh
-docker run --name cloud -p 8080:8080 -v cloud-data:/data \
-  -e CLOUD_PUBLIC_BASE_URL=https://cloud.example.com \
-  cloud
+docker run --name holdfast -p 8080:8080 -v holdfast-data:/data \
+  -e HOLDFAST_PUBLIC_BASE_URL=https://holdfast.example.com \
+  holdfast
 ```
 
 See [configuration and reverse-proxy deployment](docs/configuration.md) for all variables
@@ -62,7 +62,7 @@ Build the SvelteKit frontend and compile it into one static Go binary:
 
 ```sh
 make build
-./build/cloud
+./build/holdfast
 ```
 
 The resulting binary serves the frontend and API standalone. On a machine without
@@ -72,7 +72,7 @@ formats use type icons.
 For backend development without rebuilding the frontend:
 
 ```sh
-go run ./cmd/cloud
+go run ./cmd/holdfast
 ```
 
 By default the server listens on `http://localhost:8080` and writes runtime state to
@@ -91,33 +91,33 @@ Configuration is via environment variables:
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `CLOUD_PORT` | `8080` | TCP port for the plain HTTP server. |
-| `CLOUD_DATA_DIR` | `data` | Directory for `cloud.db`, mirrored Files, Upload temp files, Trash, and cached previews. |
-| `CLOUD_PUBLIC_BASE_URL` | `http://localhost:${CLOUD_PORT}` | Public base URL used when creating absolute Share Link URLs. |
-| `CLOUD_TRASH_RETENTION` | `720h` | How long trashed items stay before automatic purge. |
-| `CLOUD_TRASH_PURGE_INTERVAL` | `1h` | How often automatic Trash purge runs. Set to `0s` to disable. |
-| `CLOUD_RECONCILE_INTERVAL` | `1h` | How often interval Reconcile runs after startup. Set to `0s` to disable. |
+| `HOLDFAST_PORT` | `8080` | TCP port for the plain HTTP server. |
+| `HOLDFAST_DATA_DIR` | `data` | Directory for `holdfast.db`, mirrored Files, Upload temp files, Trash, and cached previews. |
+| `HOLDFAST_PUBLIC_BASE_URL` | `http://localhost:${HOLDFAST_PORT}` | Public base URL used when creating absolute Share Link URLs. |
+| `HOLDFAST_TRASH_RETENTION` | `720h` | How long trashed items stay before automatic purge. |
+| `HOLDFAST_TRASH_PURGE_INTERVAL` | `1h` | How often automatic Trash purge runs. Set to `0s` to disable. |
+| `HOLDFAST_RECONCILE_INTERVAL` | `1h` | How often interval Reconcile runs after startup. Set to `0s` to disable. |
 
 Example:
 
 ```sh
-CLOUD_PORT=8081 \
-CLOUD_DATA_DIR=/var/lib/cloud \
-CLOUD_PUBLIC_BASE_URL=https://cloud.example.com \
-go run ./cmd/cloud
+HOLDFAST_PORT=8081 \
+HOLDFAST_DATA_DIR=/var/lib/holdfast \
+HOLDFAST_PUBLIC_BASE_URL=https://holdfast.example.com \
+go run ./cmd/holdfast
 ```
 
 The app serves plain HTTP. Terminate TLS at a reverse proxy in production, forward
-`X-Forwarded-Proto` and `X-Forwarded-Host`, and set `CLOUD_PUBLIC_BASE_URL` to the URL
+`X-Forwarded-Proto` and `X-Forwarded-Host`, and set `HOLDFAST_PUBLIC_BASE_URL` to the URL
 Users open in their browsers. HTTPS public URLs cause session cookies to use `Secure`.
 
 ## Data Layout
 
-Given `CLOUD_DATA_DIR=data`, the backend uses:
+Given `HOLDFAST_DATA_DIR=data`, the backend uses:
 
 ```text
 data/
-  cloud.db              SQLite database
+  holdfast.db              SQLite database
   files/<user-id>/      mirrored active File/Folder tree
   uploads/<user-id>/    temporary tus Upload data
   trash/<user-id>/      soft-deleted File/Folder content
@@ -133,8 +133,8 @@ These examples assume the server is running locally:
 
 ```sh
 BASE=http://localhost:8080
-ADMIN_COOKIE=/tmp/cloud-admin-cookie.txt
-USER_COOKIE=/tmp/cloud-user-cookie.txt
+ADMIN_COOKIE=/tmp/holdfast-admin-cookie.txt
+USER_COOKIE=/tmp/holdfast-user-cookie.txt
 ```
 
 Bootstrap the first Admin. This only works once:
@@ -196,7 +196,7 @@ Upload a File with tus. The filename and content type are base64-encoded in
 `Upload-Metadata`:
 
 ```sh
-BODY='hello from cloud'
+BODY='hello from holdfast'
 LEN=$(printf '%s' "$BODY" | wc -c | tr -d ' ')
 NAME=$(printf 'hello.txt' | base64)
 TYPE=$(printf 'text/plain' | base64)
@@ -214,10 +214,10 @@ printf '%s' "$BODY" | curl -sS -i -b "$USER_COOKIE" -X PATCH "$UPLOAD_URL" \
   --data-binary @-
 ```
 
-The completed PATCH response includes `Cloud-File-ID`. Use that ID for File operations:
+The completed PATCH response includes `Holdfast-File-ID`. Use that ID for File operations:
 
 ```sh
-FILE_ID=<cloud-file-id>
+FILE_ID=<holdfast-file-id>
 
 curl -sS -b "$USER_COOKIE" "$BASE/api/files/$FILE_ID/download"
 

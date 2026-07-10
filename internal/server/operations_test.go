@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/shivsarthak/cloud/internal/testutil"
+	"github.com/shivsarthak/holdfast/internal/testutil"
 )
 
 type operationFileResponse struct {
@@ -292,9 +292,9 @@ func uploadTestFile(t *testing.T, h *testutil.Harness, folderID, name, contentTy
 	if resp.StatusCode != http.StatusNoContent {
 		t.Fatalf("upload %q status = %d, want %d; body %s", name, resp.StatusCode, http.StatusNoContent, readBody(t, resp))
 	}
-	fileID := resp.Header.Get("Cloud-File-ID")
+	fileID := resp.Header.Get("Holdfast-File-ID")
 	if fileID == "" {
-		t.Fatalf("upload %q missing Cloud-File-ID", name)
+		t.Fatalf("upload %q missing Holdfast-File-ID", name)
 	}
 	return fileID
 }

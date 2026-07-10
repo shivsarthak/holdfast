@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 
-image=${CLOUD_SMOKE_IMAGE:-cloud:smoke}
+image=${HOLDFAST_SMOKE_IMAGE:-holdfast:smoke}
 container=
 
 cleanup() {

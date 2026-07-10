@@ -259,7 +259,7 @@ func (a *App) handlePatchUpload(w http.ResponseWriter, r *http.Request) {
 	setTusHeaders(w)
 	w.Header().Set("Upload-Offset", strconv.FormatInt(upload.OffsetBytes, 10))
 	if completed != nil {
-		w.Header().Set("Cloud-File-ID", completed.file.ID)
+		w.Header().Set("Holdfast-File-ID", completed.file.ID)
 	}
 	w.WriteHeader(http.StatusNoContent)
 }

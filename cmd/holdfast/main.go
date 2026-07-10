@@ -10,9 +10,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/shivsarthak/cloud/internal/config"
-	"github.com/shivsarthak/cloud/internal/db"
-	"github.com/shivsarthak/cloud/internal/server"
+	"github.com/shivsarthak/holdfast/internal/config"
+	"github.com/shivsarthak/holdfast/internal/db"
+	"github.com/shivsarthak/holdfast/internal/server"
 )
 
 func main() {
@@ -46,7 +46,7 @@ func run() error {
 
 	errCh := make(chan error, 1)
 	go func() {
-		log.Printf("cloud listening on http://localhost:%s", cfg.Port)
+		log.Printf("holdfast listening on http://localhost:%s", cfg.Port)
 		errCh <- httpServer.ListenAndServe()
 	}()
 

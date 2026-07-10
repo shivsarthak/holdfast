@@ -40,7 +40,7 @@ and mono details keep it from being a Big-Tech clone.
 
 ## Anti-references
 
-- Consumer-cloud upsell chrome (storage-plan banners, "upgrade" nags) — this is self-hosted.
+- Consumer-holdfast upsell chrome (storage-plan banners, "upgrade" nags) — this is self-hosted.
 - Over-decorated dashboards: gradient heroes, glassmorphism, neon "futuristic" chrome,
   hero-metric card grids.
 - Strange custom controls where a standard affordance exists (native-feeling menus,

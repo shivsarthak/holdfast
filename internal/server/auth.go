@@ -21,7 +21,7 @@ import (
 )
 
 const (
-	sessionCookieName = "cloud_session"
+	sessionCookieName = "holdfast_session"
 	sessionDuration   = 30 * 24 * time.Hour
 	argon2Version     = 0x13
 )

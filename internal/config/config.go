@@ -12,18 +12,18 @@ import (
 const (
 	DefaultPort    = "8080"
 	DefaultDataDir = "data"
-	DBFileName     = "cloud.db"
+	DBFileName     = "holdfast.db"
 
 	DefaultTrashRetention     = 30 * 24 * time.Hour
 	DefaultTrashPurgeInterval = time.Hour
 	DefaultReconcileInterval  = time.Hour
 
-	EnvPort               = "CLOUD_PORT"
-	EnvDataDir            = "CLOUD_DATA_DIR"
-	EnvPublicBaseURL      = "CLOUD_PUBLIC_BASE_URL"
-	EnvTrashRetention     = "CLOUD_TRASH_RETENTION"
-	EnvTrashPurgeInterval = "CLOUD_TRASH_PURGE_INTERVAL"
-	EnvReconcileInterval  = "CLOUD_RECONCILE_INTERVAL"
+	EnvPort               = "HOLDFAST_PORT"
+	EnvDataDir            = "HOLDFAST_DATA_DIR"
+	EnvPublicBaseURL      = "HOLDFAST_PUBLIC_BASE_URL"
+	EnvTrashRetention     = "HOLDFAST_TRASH_RETENTION"
+	EnvTrashPurgeInterval = "HOLDFAST_TRASH_PURGE_INTERVAL"
+	EnvReconcileInterval  = "HOLDFAST_RECONCILE_INTERVAL"
 )
 
 type Config struct {

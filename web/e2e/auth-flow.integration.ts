@@ -13,7 +13,7 @@ test('bootstrap → login → logout', async ({ page }) => {
 	// A fresh install has no Admin: the root route sends the visitor to bootstrap.
 	await page.goto('/');
 	await expect(page).toHaveURL(/\/setup/);
-	await expect(page.getByText('Set up Cloud')).toBeVisible();
+	await expect(page.getByText('Set up Holdfast')).toBeVisible();
 
 	// Create the initial Admin.
 	await page.getByLabel('Admin username').fill(ADMIN);

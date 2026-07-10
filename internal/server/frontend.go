@@ -6,7 +6,7 @@ import (
 	"path"
 	"strings"
 
-	frontendassets "github.com/shivsarthak/cloud/web"
+	frontendassets "github.com/shivsarthak/holdfast/web"
 )
 
 func newFrontendHandler(assets fs.FS) http.Handler {

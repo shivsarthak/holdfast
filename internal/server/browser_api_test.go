@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/shivsarthak/cloud/internal/testutil"
+	"github.com/shivsarthak/holdfast/internal/testutil"
 )
 
 // The file-browser dashboard needs two things the earlier API didn't surface to

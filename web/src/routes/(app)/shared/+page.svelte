@@ -77,7 +77,7 @@
 	}
 </script>
 
-<svelte:head><title>Shared · Cloud</title></svelte:head>
+<svelte:head><title>Shared · Holdfast</title></svelte:head>
 
 <!-- Announces the visual Copy → Copied flip to screen readers. -->
 <span class="sr-only" role="status">{copiedId !== null ? 'Link copied to clipboard.' : ''}</span>

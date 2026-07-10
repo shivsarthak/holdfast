@@ -11,8 +11,8 @@ import (
 
 func TestFrontendHandlerServesAssetsAndSPAFallback(t *testing.T) {
 	handler := newFrontendHandler(fstest.MapFS{
-		"index.html":                   {Data: []byte("<!doctype html><title>Cloud</title>")},
-		"_app/immutable/app.abc123.js": {Data: []byte("console.log('cloud')")},
+		"index.html":                   {Data: []byte("<!doctype html><title>Holdfast</title>")},
+		"_app/immutable/app.abc123.js": {Data: []byte("console.log('holdfast')")},
 		"robots.txt":                   {Data: []byte("User-agent: *")},
 	})
 
@@ -23,10 +23,10 @@ func TestFrontendHandlerServesAssetsAndSPAFallback(t *testing.T) {
 		wantCache  string
 		wantStatus int
 	}{
-		{name: "root", path: "/", wantBody: "<title>Cloud</title>", wantStatus: http.StatusOK},
-		{name: "nested SPA route", path: "/share/example-token", wantBody: "<title>Cloud</title>", wantStatus: http.StatusOK},
+		{name: "root", path: "/", wantBody: "<title>Holdfast</title>", wantStatus: http.StatusOK},
+		{name: "nested SPA route", path: "/share/example-token", wantBody: "<title>Holdfast</title>", wantStatus: http.StatusOK},
 		{name: "static file", path: "/robots.txt", wantBody: "User-agent: *", wantStatus: http.StatusOK},
-		{name: "immutable asset", path: "/_app/immutable/app.abc123.js", wantBody: "console.log('cloud')", wantCache: "public, max-age=31536000, immutable", wantStatus: http.StatusOK},
+		{name: "immutable asset", path: "/_app/immutable/app.abc123.js", wantBody: "console.log('holdfast')", wantCache: "public, max-age=31536000, immutable", wantStatus: http.StatusOK},
 		{name: "unknown API", path: "/api/does-not-exist", wantBody: "404 page not found", wantStatus: http.StatusNotFound},
 	}
 

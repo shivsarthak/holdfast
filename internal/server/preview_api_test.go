@@ -15,8 +15,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/shivsarthak/cloud/internal/server"
-	"github.com/shivsarthak/cloud/internal/testutil"
+	"github.com/shivsarthak/holdfast/internal/server"
+	"github.com/shivsarthak/holdfast/internal/testutil"
 )
 
 func TestImageUploadProducesPreviewRetrievableViaAPI(t *testing.T) {
@@ -33,9 +33,9 @@ func TestImageUploadProducesPreviewRetrievableViaAPI(t *testing.T) {
 	if resp.StatusCode != http.StatusNoContent {
 		t.Fatalf("PATCH status = %d, want %d; body %s", resp.StatusCode, http.StatusNoContent, readBody(t, resp))
 	}
-	fileID := resp.Header.Get("Cloud-File-ID")
+	fileID := resp.Header.Get("Holdfast-File-ID")
 	if fileID == "" {
-		t.Fatalf("completed upload missing Cloud-File-ID")
+		t.Fatalf("completed upload missing Holdfast-File-ID")
 	}
 
 	previewBody := waitForPreviewResponse(t, h, "/api/files/"+fileID+"/preview", aliceCookie)
@@ -114,9 +114,9 @@ func TestUploadSchedulesPreviewAsyncAndIgnoresPreviewFailure(t *testing.T) {
 	if resp.StatusCode != http.StatusNoContent {
 		t.Fatalf("PATCH status = %d, want %d; body %s", resp.StatusCode, http.StatusNoContent, readBody(t, resp))
 	}
-	fileID := resp.Header.Get("Cloud-File-ID")
+	fileID := resp.Header.Get("Holdfast-File-ID")
 	if fileID == "" {
-		t.Fatalf("completed upload missing Cloud-File-ID")
+		t.Fatalf("completed upload missing Holdfast-File-ID")
 	}
 
 	input := waitForPreviewGenerate(t, previewer)
@@ -145,9 +145,9 @@ func TestFilePreviewAPIUsesCachedAssetWithoutRegeneration(t *testing.T) {
 	if resp.StatusCode != http.StatusNoContent {
 		t.Fatalf("PATCH status = %d, want %d; body %s", resp.StatusCode, http.StatusNoContent, readBody(t, resp))
 	}
-	fileID := resp.Header.Get("Cloud-File-ID")
+	fileID := resp.Header.Get("Holdfast-File-ID")
 	if fileID == "" {
-		t.Fatalf("completed upload missing Cloud-File-ID")
+		t.Fatalf("completed upload missing Holdfast-File-ID")
 	}
 	waitForPreviewGenerate(t, previewer)
 

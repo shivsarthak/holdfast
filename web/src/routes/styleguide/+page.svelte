@@ -62,12 +62,12 @@
 	];
 </script>
 
-<svelte:head><title>Design system · Cloud</title></svelte:head>
+<svelte:head><title>Design system · Holdfast</title></svelte:head>
 
 <div class="mx-auto flex max-w-4xl flex-col gap-10 p-6 md:p-10">
 	<header class="flex items-center justify-between gap-4">
 		<div class="flex flex-col gap-1">
-			<h1 class="text-2xl font-semibold">Cloud design system</h1>
+			<h1 class="text-2xl font-semibold">Holdfast design system</h1>
 			<p class="text-muted-foreground text-sm">
 				Clean utilitarian file manager: quiet 1px borders, compact density, one blue accent. Toggle
 				the theme to review light & dark.

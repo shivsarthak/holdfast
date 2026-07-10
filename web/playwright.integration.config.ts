@@ -28,16 +28,16 @@ export default defineConfig({
 		{
 			// Wipe the data dir first so every run starts on a fresh install with an
 			// open bootstrap and exactly one Admin to create.
-			command: `rm -rf ${DATA_DIR} && go run ./cmd/cloud`,
+			command: `rm -rf ${DATA_DIR} && go run ./cmd/holdfast`,
 			cwd: '..',
-			env: { CLOUD_PORT: String(BACKEND_PORT), CLOUD_DATA_DIR: DATA_DIR },
+			env: { HOLDFAST_PORT: String(BACKEND_PORT), HOLDFAST_DATA_DIR: DATA_DIR },
 			url: `http://localhost:${BACKEND_PORT}/healthz`,
 			reuseExistingServer: false,
 			timeout: 120_000
 		},
 		{
 			command: `npm run build && npm run preview -- --port ${PREVIEW_PORT}`,
-			env: { CLOUD_BACKEND_ORIGIN: `http://localhost:${BACKEND_PORT}` },
+			env: { HOLDFAST_BACKEND_ORIGIN: `http://localhost:${BACKEND_PORT}` },
 			port: PREVIEW_PORT,
 			reuseExistingServer: false,
 			timeout: 120_000

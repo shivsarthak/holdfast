@@ -555,7 +555,7 @@ def task_once(args: argparse.Namespace) -> bool:
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--repo", default="shivsarthak/cloud", help="GitHub owner/repo")
+    parser.add_argument("--repo", default="shivsarthak/holdfast", help="GitHub owner/repo")
     parser.add_argument("--remote", default="origin", help="Git remote to pull/push")
     parser.add_argument("--branch", default="main", help="Main branch name")
     parser.add_argument("--max-tasks", type=int, default=1, help="Maximum issues to complete")

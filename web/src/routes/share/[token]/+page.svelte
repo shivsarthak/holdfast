@@ -14,7 +14,7 @@
 		type SharedFolderResponse
 	} from '$lib/api';
 	import { formatBytes } from '$lib/format';
-	import CloudIcon from '@lucide/svelte/icons/cloud';
+	import AnchorIcon from '@lucide/svelte/icons/anchor';
 	import FolderIcon from '@lucide/svelte/icons/folder';
 	import FolderOpenIcon from '@lucide/svelte/icons/folder-open';
 	import DownloadIcon from '@lucide/svelte/icons/download';
@@ -79,9 +79,9 @@
 	const rootHref = $derived(`/share/${encodeURIComponent(token)}`);
 
 	const title = $derived.by(() => {
-		if (view.kind === 'file') return `${view.file.name} · Shared via Cloud`;
-		if (view.kind === 'folder') return `${view.contents.folder.name} · Shared via Cloud`;
-		return 'Shared link · Cloud';
+		if (view.kind === 'file') return `${view.file.name} · Shared via Holdfast`;
+		if (view.kind === 'folder') return `${view.contents.folder.name} · Shared via Holdfast`;
+		return 'Shared link · Holdfast';
 	});
 
 	// Sort like the dashboard: folders first, both groups by name.
@@ -110,9 +110,9 @@
 				<span
 					class="bg-primary text-primary-foreground flex size-[27px] items-center justify-center rounded-lg"
 				>
-					<CloudIcon class="size-4" />
+					<AnchorIcon class="size-4" />
 				</span>
-				<span class="text-[15px] font-bold">Cloud</span>
+				<span class="text-[15px] font-bold">Holdfast</span>
 			</a>
 			<p class="text-muted-foreground font-mono text-[11.5px]">Shared with a link</p>
 		</div>
@@ -164,7 +164,7 @@
 					</Button>
 					<p class="text-muted-foreground max-w-xs text-xs text-balance">
 						This file was shared with you through a link. Downloads come straight from the owner's
-						Cloud storage.
+						Holdfast storage.
 					</p>
 				</div>
 			</div>

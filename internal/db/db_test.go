@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/shivsarthak/cloud/internal/config"
+	"github.com/shivsarthak/holdfast/internal/config"
 )
 
 func TestOpenConfiguresWALAndRunsMigrationsIdempotently(t *testing.T) {

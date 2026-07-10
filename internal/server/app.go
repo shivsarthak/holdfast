@@ -9,7 +9,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/shivsarthak/cloud/internal/config"
+	"github.com/shivsarthak/holdfast/internal/config"
 )
 
 type App struct {

@@ -13,7 +13,7 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/shivsarthak/cloud/internal/testutil"
+	"github.com/shivsarthak/holdfast/internal/testutil"
 )
 
 type listedFileResponse struct {
@@ -62,9 +62,9 @@ func TestTusUploadResumeAutoRenameAndDownload(t *testing.T) {
 	if resp.StatusCode != http.StatusNoContent {
 		t.Fatalf("resume PATCH status = %d, want %d; body %s", resp.StatusCode, http.StatusNoContent, readBody(t, resp))
 	}
-	fileID := resp.Header.Get("Cloud-File-ID")
+	fileID := resp.Header.Get("Holdfast-File-ID")
 	if fileID == "" {
-		t.Fatalf("completed upload missing Cloud-File-ID")
+		t.Fatalf("completed upload missing Holdfast-File-ID")
 	}
 
 	var storedName string
@@ -91,9 +91,9 @@ WHERE id = ? AND user_id = ? AND folder_id = ?`,
 	if resp.StatusCode != http.StatusNoContent {
 		t.Fatalf("second PATCH status = %d, want %d; body %s", resp.StatusCode, http.StatusNoContent, readBody(t, resp))
 	}
-	secondFileID := resp.Header.Get("Cloud-File-ID")
+	secondFileID := resp.Header.Get("Holdfast-File-ID")
 	if secondFileID == "" || secondFileID == fileID {
-		t.Fatalf("second Cloud-File-ID = %q, want new non-empty ID", secondFileID)
+		t.Fatalf("second Holdfast-File-ID = %q, want new non-empty ID", secondFileID)
 	}
 
 	files := listFolderFiles(t, h, alice.RootFolderID, aliceCookie)
@@ -139,9 +139,9 @@ func TestUserCannotUploadIntoOrDownloadFromAnotherUsersTree(t *testing.T) {
 	if resp.StatusCode != http.StatusNoContent {
 		t.Fatalf("Bob PATCH status = %d, want %d; body %s", resp.StatusCode, http.StatusNoContent, readBody(t, resp))
 	}
-	bobFileID := resp.Header.Get("Cloud-File-ID")
+	bobFileID := resp.Header.Get("Holdfast-File-ID")
 	if bobFileID == "" {
-		t.Fatalf("Bob completed upload missing Cloud-File-ID")
+		t.Fatalf("Bob completed upload missing Holdfast-File-ID")
 	}
 
 	resp = getWithCookie(t, h, "/api/files/"+bobFileID+"/download", aliceCookie)

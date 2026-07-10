@@ -13,10 +13,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/shivsarthak/cloud/internal/config"
-	"github.com/shivsarthak/cloud/internal/db"
-	"github.com/shivsarthak/cloud/internal/server"
-	"github.com/shivsarthak/cloud/internal/testutil"
+	"github.com/shivsarthak/holdfast/internal/config"
+	"github.com/shivsarthak/holdfast/internal/db"
+	"github.com/shivsarthak/holdfast/internal/server"
+	"github.com/shivsarthak/holdfast/internal/testutil"
 )
 
 type reconcileResponse struct {
@@ -207,9 +207,9 @@ func uploadCompleteFile(t *testing.T, h *testutil.Harness, folderID, name string
 	if resp.StatusCode != http.StatusNoContent {
 		t.Fatalf("complete upload status = %d, want %d; body %s", resp.StatusCode, http.StatusNoContent, readBody(t, resp))
 	}
-	fileID := resp.Header.Get("Cloud-File-ID")
+	fileID := resp.Header.Get("Holdfast-File-ID")
 	if fileID == "" {
-		t.Fatalf("completed upload missing Cloud-File-ID")
+		t.Fatalf("completed upload missing Holdfast-File-ID")
 	}
 	return fileID
 }

@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/shivsarthak/cloud/internal/testutil"
+	"github.com/shivsarthak/holdfast/internal/testutil"
 )
 
 type shareLinkCreatePayload struct {
@@ -140,7 +140,7 @@ func TestFileShareLinkAnonymousAccessRenameMoveTrashRestoreAndRevoke(t *testing.
 }
 
 func TestFolderShareLinkAnonymousBrowseDownloadBaseURLAndTrashRestore(t *testing.T) {
-	h := testutil.NewHarness(t, testutil.WithPublicBaseURL("https://cloud.example/app"))
+	h := testutil.NewHarness(t, testutil.WithPublicBaseURL("https://holdfast.example/app"))
 	bootstrapAdmin(t, h)
 	adminCookie := loginUser(t, h, "admin", "correct horse battery staple")
 	alice := createUser(t, h, adminCookie, "alice", "alice password")
@@ -153,7 +153,7 @@ func TestFolderShareLinkAnonymousBrowseDownloadBaseURLAndTrashRestore(t *testing
 	outsideFileID := uploadTestFileThroughPublicBase(t, h, alice.RootFolderID, "outside.txt", "text/plain", []byte("outside bytes"), aliceCookie, "/app")
 
 	share := createShareLink(t, h, "/api/folders/"+docs.ID+"/share-links", aliceCookie)
-	if !strings.HasPrefix(share.URL, "https://cloud.example/app/share/") {
+	if !strings.HasPrefix(share.URL, "https://holdfast.example/app/share/") {
 		t.Fatalf("Share Link URL = %q, want configured public base URL", share.URL)
 	}
 	token := tokenFromShareURL(t, share.URL, "/app")
@@ -575,9 +575,9 @@ func uploadTestFileThroughPublicBase(t *testing.T, h *testutil.Harness, folderID
 	if resp.StatusCode != http.StatusNoContent {
 		t.Fatalf("upload %q status = %d, want %d; body %s", name, resp.StatusCode, http.StatusNoContent, readBody(t, resp))
 	}
-	fileID := resp.Header.Get("Cloud-File-ID")
+	fileID := resp.Header.Get("Holdfast-File-ID")
 	if fileID == "" {
-		t.Fatalf("upload %q missing Cloud-File-ID", name)
+		t.Fatalf("upload %q missing Holdfast-File-ID", name)
 	}
 	return fileID
 }

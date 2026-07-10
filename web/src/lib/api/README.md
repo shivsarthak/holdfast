@@ -1,8 +1,8 @@
 # API client
 
-Typed client for the Cloud JSON API. All requests are same-origin and carry the
+Typed client for the Holdfast JSON API. All requests are same-origin and carry the
 HttpOnly session cookie (`credentials: 'include'`). In dev, Vite proxies `/api`
-and `/healthz` to the Go backend (`CLOUD_BACKEND_ORIGIN`, default
+and `/healthz` to the Go backend (`HOLDFAST_BACKEND_ORIGIN`, default
 `http://localhost:8080`); in production the Go binary serves the SPA, so both
 already share an origin.
 

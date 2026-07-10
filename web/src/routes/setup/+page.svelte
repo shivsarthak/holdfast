@@ -11,7 +11,7 @@
 	import { api, ApiError } from '$lib/api';
 	import { session } from '$lib/stores/session.svelte';
 	import { toast } from 'svelte-sonner';
-	import CloudIcon from '@lucide/svelte/icons/cloud';
+	import AnchorIcon from '@lucide/svelte/icons/anchor';
 	import ShieldCheckIcon from '@lucide/svelte/icons/shield-check';
 	import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
 	import KeyRoundIcon from '@lucide/svelte/icons/key-round';
@@ -87,15 +87,15 @@
 	}
 </script>
 
-<svelte:head><title>Set up · Cloud</title></svelte:head>
+<svelte:head><title>Set up · Holdfast</title></svelte:head>
 
 <div class="bg-muted flex min-h-svh flex-col items-center justify-center gap-6 p-6 md:p-10">
 	<div class="flex w-full max-w-sm flex-col gap-6">
 		<a href="/" class="flex items-center gap-2 self-center font-medium">
 			<div class="bg-primary text-primary-foreground flex size-6 items-center justify-center">
-				<CloudIcon class="size-4" />
+				<AnchorIcon class="size-4" />
 			</div>
-			Cloud
+			Holdfast
 		</a>
 
 		{#if closed}
@@ -110,7 +110,7 @@
 		{:else}
 			<Card.Root>
 				<Card.Header class="text-center">
-					<Card.Title class="text-xl">Set up Cloud</Card.Title>
+					<Card.Title class="text-xl">Set up Holdfast</Card.Title>
 					<Card.Description>
 						Create the first Admin account for this install. It owns this server — you can add more
 						users once you're signed in. This is a one-time step; there's no open registration.

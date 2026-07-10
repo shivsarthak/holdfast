@@ -1,4 +1,4 @@
-# Context: Cloud Storage (working name)
+# Context: Holdfast
 
 A focused, fast, self-hostable file storage service — "Dropbox-simple file storage
 you can self-host in minutes, that stays fast even with lots of files."

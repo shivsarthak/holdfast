@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/shivsarthak/cloud/internal/testutil"
+	"github.com/shivsarthak/holdfast/internal/testutil"
 )
 
 func TestBootstrapCreatesExactlyOneAdmin(t *testing.T) {
@@ -69,7 +69,7 @@ func TestLoginSetsSecureHttpOnlySessionCookieAndRejectsWrongCredentials(t *testi
 		t.Fatalf("login status = %d, want %d; body %s", resp.StatusCode, http.StatusOK, readBody(t, resp))
 	}
 
-	cookie := findCookie(t, resp, "cloud_session")
+	cookie := findCookie(t, resp, "holdfast_session")
 	if !cookie.HttpOnly {
 		t.Fatalf("session cookie HttpOnly = false, want true")
 	}
@@ -110,7 +110,7 @@ func TestAuthenticatedSessionEndpointRequiresValidSessionAndLogoutInvalidatesIt(
 
 	loginResp := postJSON(t, h, "/api/login", `{"username":"admin","password":"correct horse battery staple"}`, nil)
 	defer loginResp.Body.Close()
-	sessionCookie := findCookie(t, loginResp, "cloud_session")
+	sessionCookie := findCookie(t, loginResp, "holdfast_session")
 
 	req, err := http.NewRequest(http.MethodGet, h.URL("/api/session"), nil)
 	if err != nil {

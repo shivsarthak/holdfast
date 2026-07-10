@@ -5,14 +5,14 @@ configuration for a first run.
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `CLOUD_PORT` | `8080` | TCP port for the plain HTTP server. |
-| `CLOUD_DATA_DIR` | `data` | Directory that contains the SQLite database, mirrored Files, Upload state, Trash, and Preview cache. The Docker image defaults this to `/data`. |
-| `CLOUD_PUBLIC_BASE_URL` | `http://localhost:${CLOUD_PORT}` | Canonical browser-facing URL used for absolute Share Link and Upload URLs and secure-cookie decisions. If unset, handlers derive the origin from proxy headers on each request. |
-| `CLOUD_TRASH_RETENTION` | `720h` | How long soft-deleted Trash items are retained before background purge permanently removes them. Uses Go duration syntax. |
-| `CLOUD_TRASH_PURGE_INTERVAL` | `1h` | How often the background Trash purge runs. Set to `0s` to disable automatic purge. Uses Go duration syntax. |
-| `CLOUD_RECONCILE_INTERVAL` | `1h` | How often Reconcile scans for DB/disk drift after the startup scan. Set to `0s` to disable interval scans. Uses Go duration syntax. |
+| `HOLDFAST_PORT` | `8080` | TCP port for the plain HTTP server. |
+| `HOLDFAST_DATA_DIR` | `data` | Directory that contains the SQLite database, mirrored Files, Upload state, Trash, and Preview cache. The Docker image defaults this to `/data`. |
+| `HOLDFAST_PUBLIC_BASE_URL` | `http://localhost:${HOLDFAST_PORT}` | Canonical browser-facing URL used for absolute Share Link and Upload URLs and secure-cookie decisions. If unset, handlers derive the origin from proxy headers on each request. |
+| `HOLDFAST_TRASH_RETENTION` | `720h` | How long soft-deleted Trash items are retained before background purge permanently removes them. Uses Go duration syntax. |
+| `HOLDFAST_TRASH_PURGE_INTERVAL` | `1h` | How often the background Trash purge runs. Set to `0s` to disable automatic purge. Uses Go duration syntax. |
+| `HOLDFAST_RECONCILE_INTERVAL` | `1h` | How often Reconcile scans for DB/disk drift after the startup scan. Set to `0s` to disable interval scans. Uses Go duration syntax. |
 
-The SQLite database is stored as one file at `${CLOUD_DATA_DIR}/cloud.db`.
+The SQLite database is stored as one file at `${HOLDFAST_DATA_DIR}/holdfast.db`.
 
 ## Docker
 
@@ -20,28 +20,28 @@ The image listens on port `8080`, stores all persistent state in `/data`, and ru
 unprivileged UID/GID `10001`. A named volume works without additional permissions:
 
 ```sh
-docker run --name cloud -p 8080:8080 -v cloud-data:/data \
-  -e CLOUD_PUBLIC_BASE_URL=https://cloud.example.com \
-  cloud
+docker run --name holdfast -p 8080:8080 -v holdfast-data:/data \
+  -e HOLDFAST_PUBLIC_BASE_URL=https://holdfast.example.com \
+  holdfast
 ```
 
 If you use a bind mount instead, make its directory writable by UID `10001` before
-starting the container. Override variables with `docker run -e`; if `CLOUD_PORT` changes,
+starting the container. Override variables with `docker run -e`; if `HOLDFAST_PORT` changes,
 update the container side of the published port as well.
 
 ## Reverse Proxy And Public URL
 
-Cloud serves plain HTTP and expects a reverse proxy to terminate TLS. In production, set
-`CLOUD_PUBLIC_BASE_URL` to the exact external URL Users open, normally an HTTPS origin
-such as `https://cloud.example.com`. This keeps absolute Share Link URLs correct and
-marks session cookies `Secure` even before the proxied request reaches Cloud.
+Holdfast serves plain HTTP and expects a reverse proxy to terminate TLS. In production, set
+`HOLDFAST_PUBLIC_BASE_URL` to the exact external URL Users open, normally an HTTPS origin
+such as `https://holdfast.example.com`. This keeps absolute Share Link URLs correct and
+marks session cookies `Secure` even before the proxied request reaches Holdfast.
 
 The proxy must preserve the original host and scheme. An nginx site can use:
 
 ```nginx
 server {
     listen 443 ssl;
-    server_name cloud.example.com;
+    server_name holdfast.example.com;
 
     location / {
         proxy_pass http://127.0.0.1:8080;
@@ -56,7 +56,7 @@ server {
 Or with Caddy:
 
 ```caddyfile
-cloud.example.com {
+holdfast.example.com {
     reverse_proxy 127.0.0.1:8080
 }
 ```

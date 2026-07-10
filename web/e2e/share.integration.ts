@@ -18,7 +18,7 @@ async function ensureSignedIn(page: Page) {
 
 	// The SPA redirects client-side, so wait for it to settle on one of the three
 	// entry states before deciding what to do.
-	const setupHeading = page.getByText('Set up Cloud');
+	const setupHeading = page.getByText('Set up Holdfast');
 	const signInButton = page.getByRole('button', { name: 'Sign in' });
 	const appReady = page.locator('header').getByRole('button', { name: 'New folder' });
 	await expect(setupHeading.or(signInButton).or(appReady).first()).toBeVisible();

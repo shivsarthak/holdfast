@@ -3,7 +3,7 @@
 	import { goto } from '$app/navigation';
 	import LoginForm from '$lib/components/login-form.svelte';
 	import { api } from '$lib/api';
-	import CloudIcon from '@lucide/svelte/icons/cloud';
+	import AnchorIcon from '@lucide/svelte/icons/anchor';
 	import ShieldCheckIcon from '@lucide/svelte/icons/shield-check';
 
 	// On a fresh install there is no Admin to sign in as yet — send the visitor to
@@ -17,16 +17,16 @@
 	});
 </script>
 
-<svelte:head><title>Sign in · Cloud</title></svelte:head>
+<svelte:head><title>Sign in · Holdfast</title></svelte:head>
 
 <div class="bg-muted flex min-h-svh flex-col items-center justify-center gap-6 p-6 md:p-10">
 	<div class="flex w-full max-w-sm flex-col gap-6">
 		<div class="flex flex-col items-center gap-2">
 			<a href="/" class="flex items-center gap-2 font-medium">
 				<div class="bg-primary text-primary-foreground flex size-6 items-center justify-center">
-					<CloudIcon class="size-4" />
+					<AnchorIcon class="size-4" />
 				</div>
-				Cloud
+				Holdfast
 			</a>
 			<p class="text-muted-foreground text-sm">Self-hosted file storage</p>
 		</div>

@@ -1,4 +1,4 @@
-// tus 1.0.0 resumable-upload client for the Cloud backend
+// tus 1.0.0 resumable-upload client for the Holdfast backend
 // (see internal/server/uploads.go). These are deliberately low-level: the JSON
 // `request` wrapper doesn't fit here because tus speaks in headers, raw binary
 // bodies, and 2xx responses with no body — so each call is a hand-rolled fetch
@@ -29,7 +29,7 @@ export class UploadOffsetConflict extends Error {
 }
 
 /** The outcome of a single PATCH: the new confirmed offset, plus the created
- * File id once the final chunk lands (the backend sets `Cloud-File-ID`). */
+ * File id once the final chunk lands (the backend sets `Holdfast-File-ID`). */
 export interface ChunkResult {
 	offset: number;
 	/** Present only on the chunk that completes the upload. */
@@ -131,6 +131,6 @@ export async function sendChunk(
 
 	return {
 		offset: Number(response.headers.get('Upload-Offset') ?? offset),
-		fileId: response.headers.get('Cloud-File-ID')
+		fileId: response.headers.get('Holdfast-File-ID')
 	};
 }

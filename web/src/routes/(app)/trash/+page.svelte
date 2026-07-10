@@ -78,7 +78,7 @@
 	}
 </script>
 
-<svelte:head><title>Trash · Cloud</title></svelte:head>
+<svelte:head><title>Trash · Holdfast</title></svelte:head>
 
 <div class="flex flex-1 flex-col gap-4 px-4 py-5 md:px-6">
 	<!-- Page header row: title left, Empty-trash ghost-danger action right. -->

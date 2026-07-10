@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/shivsarthak/cloud/internal/testutil"
+	"github.com/shivsarthak/holdfast/internal/testutil"
 )
 
 type managedUserResponse struct {
@@ -195,7 +195,7 @@ func loginUser(t *testing.T, h *testutil.Harness, username, password string) *ht
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("login %s status = %d, want %d; body %s", username, resp.StatusCode, http.StatusOK, readBody(t, resp))
 	}
-	return findCookie(t, resp, "cloud_session")
+	return findCookie(t, resp, "holdfast_session")
 }
 
 func getWithCookie(t *testing.T, h *testutil.Harness, path string, cookie *http.Cookie) *http.Response {

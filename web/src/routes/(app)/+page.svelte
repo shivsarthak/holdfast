@@ -70,10 +70,10 @@
 
 	// View preference persists across sessions; grid is the default.
 	let view = $state<FileView>(
-		browser && localStorage.getItem('cloud:view') === 'list' ? 'list' : 'grid'
+		browser && localStorage.getItem('holdfast:view') === 'list' ? 'list' : 'grid'
 	);
 	$effect(() => {
-		if (browser) localStorage.setItem('cloud:view', view);
+		if (browser) localStorage.setItem('holdfast:view', view);
 	});
 
 	let sortKey = $state<FileSortKey>('name');
@@ -634,7 +634,7 @@
 	});
 </script>
 
-<svelte:head><title>Files · Cloud</title></svelte:head>
+<svelte:head><title>Files · Holdfast</title></svelte:head>
 
 <svelte:window onkeydown={onKeydown} />
 

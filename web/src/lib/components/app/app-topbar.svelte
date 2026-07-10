@@ -2,7 +2,7 @@
 	import SearchCommand from './search-command.svelte';
 	import NavUser from './nav-user.svelte';
 	import { toggleMode } from 'mode-watcher';
-	import CloudIcon from '@lucide/svelte/icons/cloud';
+	import AnchorIcon from '@lucide/svelte/icons/anchor';
 	import MoonIcon from '@lucide/svelte/icons/moon';
 	import SunIcon from '@lucide/svelte/icons/sun';
 
@@ -20,9 +20,9 @@
 		<div
 			class="bg-primary text-primary-foreground flex size-[27px] items-center justify-center rounded-lg"
 		>
-			<CloudIcon class="size-[15px]" />
+			<AnchorIcon class="size-[15px]" />
 		</div>
-		<span class="hidden text-[15px] font-bold sm:inline">Cloud</span>
+		<span class="hidden text-[15px] font-bold sm:inline">Holdfast</span>
 	</a>
 	<!-- md+: absolute centering (not flex auto-margins) so the field stays centered
 	     on the viewport regardless of how wide the brand and right-side controls

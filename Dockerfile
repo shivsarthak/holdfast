@@ -14,22 +14,22 @@ COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
 COPY --from=frontend /src/web/build ./web/build
-RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/cloud ./cmd/cloud
+RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/holdfast ./cmd/holdfast
 
 FROM debian:bookworm-slim
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates ffmpeg poppler-utils \
     && rm -rf /var/lib/apt/lists/* \
-    && groupadd --system --gid 10001 cloud \
-    && useradd --system --uid 10001 --gid cloud --home-dir /data cloud \
+    && groupadd --system --gid 10001 holdfast \
+    && useradd --system --uid 10001 --gid holdfast --home-dir /data holdfast \
     && mkdir -p /data \
-    && chown cloud:cloud /data
+    && chown holdfast:holdfast /data
 
-COPY --from=backend /out/cloud /usr/local/bin/cloud
+COPY --from=backend /out/holdfast /usr/local/bin/holdfast
 
-ENV CLOUD_PORT=8080 \
-    CLOUD_DATA_DIR=/data
+ENV HOLDFAST_PORT=8080 \
+    HOLDFAST_DATA_DIR=/data
 VOLUME ["/data"]
 EXPOSE 8080
-USER cloud
-ENTRYPOINT ["cloud"]
+USER holdfast
+ENTRYPOINT ["holdfast"]

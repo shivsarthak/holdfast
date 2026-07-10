@@ -1,4 +1,4 @@
-// Thin fetch wrapper for the Cloud JSON API. Every request is same-origin and
+// Thin fetch wrapper for the Holdfast JSON API. Every request is same-origin and
 // carries the HttpOnly session cookie (`credentials: 'include'`); non-2xx
 // responses are surfaced as ApiError so callers can branch on status.
 
