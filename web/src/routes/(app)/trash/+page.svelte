@@ -5,6 +5,7 @@
 	import * as AlertDialog from '$lib/components/ui/alert-dialog';
 	import { Button } from '$lib/components/ui/button';
 	import { Skeleton } from '$lib/components/ui/skeleton';
+	import { Spinner } from '$lib/components/ui/spinner';
 	import { api, type FolderContents } from '$lib/api';
 	import { toast } from 'svelte-sonner';
 	import Trash2Icon from '@lucide/svelte/icons/trash-2';
@@ -15,6 +16,7 @@
 	let contents = $state<FolderContents | null>(null);
 	let loadError = $state<string | null>(null);
 	let emptyOpen = $state(false);
+	let emptying = $state(false);
 
 	const itemCount = $derived(contents ? contents.files.length + contents.folders.length : 0);
 	const isEmpty = $derived(contents !== null && itemCount === 0);
@@ -53,12 +55,16 @@
 	}
 
 	async function emptyTrash() {
+		emptying = true;
 		try {
 			await api.emptyTrash();
+			emptyOpen = false;
 			toast.success('Trash emptied.');
 			await load();
 		} catch (error) {
 			toast.error(error instanceof Error ? error.message : 'Could not empty trash.');
+		} finally {
+			emptying = false;
 		}
 	}
 </script>
@@ -68,9 +74,11 @@
 <AppHeader crumbs={[{ label: 'Files', href: '/' }, { label: 'Trash' }]}>
 	{#snippet actions()}
 		<AlertDialog.Root bind:open={emptyOpen}>
-			<AlertDialog.Trigger>
+			<!-- disabled must live on the Trigger: its child props include a
+			     `disabled` key that would clobber one set on the Button. -->
+			<AlertDialog.Trigger disabled={isEmpty || !!loadError}>
 				{#snippet child({ props })}
-					<Button variant="outline" size="sm" disabled={isEmpty || !!loadError} {...props}>
+					<Button variant="outline" size="sm" {...props}>
 						<Trash2Icon data-icon="inline-start" />
 						Empty trash
 					</Button>
@@ -85,8 +93,13 @@
 					</AlertDialog.Description>
 				</AlertDialog.Header>
 				<AlertDialog.Footer>
-					<AlertDialog.Cancel>Cancel</AlertDialog.Cancel>
-					<AlertDialog.Action variant="destructive" onclick={emptyTrash}>
+					<AlertDialog.Cancel disabled={emptying}>Cancel</AlertDialog.Cancel>
+					<!-- Stays open through the async call; emptyTrash closes it on success
+					     (and leaves it open with a toast on failure). -->
+					<AlertDialog.Action variant="destructive" disabled={emptying} onclick={emptyTrash}>
+						{#if emptying}
+							<Spinner data-icon="inline-start" />
+						{/if}
 						Empty trash
 					</AlertDialog.Action>
 				</AlertDialog.Footer>
