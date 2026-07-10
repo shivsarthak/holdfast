@@ -1,279 +1,132 @@
 # Holdfast
 
-Holdfast is a self-hostable file storage service distributed as a Docker image or a single
-binary. The database is authoritative for the File and Folder tree, and the on-disk tree
-under the data directory is a mirror.
+**Dropbox-simple file storage you can self-host in minutes — and that stays fast even
+with lots of files.**
 
-## What Works Today
+Holdfast is a self-hosted file storage service that ships as a single Docker image or a
+single static binary. Upload, browse, organize, and share files through a fast web
+dashboard. No external database, no object store, no cloud dependencies — just SQLite
+and a directory on disk.
 
-- First-run Admin bootstrap.
-- Username/password login with server-side sessions.
-- Admin-managed Users. There is no anonymous registration.
-- Per-User private root Folder.
-- Folder listing and Folder creation.
-- Resumable chunked Uploads using the tus protocol.
-- File download.
-- Rename, move, copy, and delete for Files and Folders.
-- Trash listing, restore, empty Trash, and background Trash purge.
-- Anonymous read/download Share Links for Files and Folders, with revocation.
-- Filename Search for a User's own active Files and Folders.
-- Storage usage reporting. Usage is display-only; there is no quota enforcement.
-- Preview generation after Upload. Images are handled in-process; video/PDF previews use
-  `ffmpeg`/`pdftoppm` when available and otherwise fall back to type icons.
-- Reconcile scans that detect DB/disk drift on startup, on an interval, and on demand.
+## Features
 
-## Prerequisites
+- **Web dashboard** — a polished SvelteKit app with grid/list views, drag-and-drop
+  upload, multi-select, keyboard navigation, and full dark mode.
+- **Resumable uploads** — chunked uploads over the [tus protocol](https://tus.io);
+  interrupted transfers resume from the last good chunk, even for very large files.
+- **Share links** — anonymous, unguessable capability URLs for any file or folder.
+  Recipients need no account; owners can revoke a link at any time.
+- **Trash with retention** — deletes are soft; items are restorable until a
+  configurable background purge removes them for good.
+- **Previews** — thumbnails are generated asynchronously after upload. Images are
+  handled in-process; video and PDF previews use `ffmpeg`/`pdftoppm` when available and
+  degrade gracefully to type icons when not.
+- **Search** — instant filename search across your own files and folders.
+- **Multi-user** — an admin bootstraps the instance and creates accounts; every user
+  gets a private file tree. No open registration.
+- **Self-healing** — the database is authoritative and the on-disk tree mirrors it;
+  a background reconcile scan detects and repairs drift between the two.
+- **Zero-config first run** — start the binary, open the browser, create the admin
+  account. Configuration is optional environment variables.
 
-Docker is the recommended distribution and has no host dependencies beyond Docker. To
-build the bare binary from source, install Go 1.24 or newer, Node.js 24, and pnpm 10.
+## Quick start
 
-The Docker image includes `ffmpeg` for video Previews and `pdftoppm` from poppler for PDF
-Previews. They are optional when using the bare binary: Holdfast detects them on `PATH` and
-degrades to in-process image thumbnails and type icons when they are absent.
-
-SQLite is embedded through the pure-Go `modernc.org/sqlite` driver, so no separate
-SQLite server is required.
-
-## Run With Docker
-
-Build and run the primary full-Preview image:
+### Docker (recommended)
 
 ```sh
 docker build -t holdfast .
 docker run --name holdfast -p 8080:8080 -v holdfast-data:/data holdfast
 ```
 
-Open `http://localhost:8080`. The named volume persists the SQLite database, mirrored
-Files, Upload state, Trash, and cached Previews across container replacements. For a
-public deployment, set the public URL explicitly:
+Open <http://localhost:8080> and create the admin account. The named volume persists
+the database, files, trash, and preview cache across container replacements.
+
+For anything reachable beyond localhost, set the public URL so share links and secure
+cookies are correct:
 
 ```sh
 docker run --name holdfast -p 8080:8080 -v holdfast-data:/data \
-  -e HOLDFAST_PUBLIC_BASE_URL=https://holdfast.example.com \
+  -e HOLDFAST_PUBLIC_BASE_URL=https://files.example.com \
   holdfast
 ```
 
-See [configuration and reverse-proxy deployment](docs/configuration.md) for all variables
-and production proxy examples.
+### Single binary
 
-## Build And Run The Bare Binary
-
-Build the SvelteKit frontend and compile it into one static Go binary:
+Requires Go 1.24+, Node.js 24, and pnpm 10 to build:
 
 ```sh
 make build
 ./build/holdfast
 ```
 
-The resulting binary serves the frontend and API standalone. On a machine without
-`ffmpeg` and poppler it still starts normally; image Previews continue to work and other
-formats use type icons.
-
-For backend development without rebuilding the frontend:
-
-```sh
-go run ./cmd/holdfast
-```
-
-By default the server listens on `http://localhost:8080` and writes runtime state to
-`./data`.
-
-Run the Go test suite with `go test ./...` or `make test`. Run the full image smoke test,
-which checks the frontend, `/healthz`, `ffmpeg`, and `pdftoppm`, with `make smoke-docker`.
-
-Use `./...` for repository-wide Go commands from this directory. Do not use `./..`;
-that pattern points at the parent directory (`/Users/shiv/Dev` in this checkout), which
-is not a Go package and fails with `no Go files`.
+The binary embeds the frontend and serves everything on `http://localhost:8080`,
+writing state to `./data`. Without `ffmpeg`/`pdftoppm` on `PATH` it still runs;
+image previews keep working and other formats show type icons.
 
 ## Configuration
 
-Configuration is via environment variables:
+Holdfast boots with no configuration. Everything is tunable via environment variables:
 
-| Variable | Default | Description |
-| --- | --- | --- |
-| `HOLDFAST_PORT` | `8080` | TCP port for the plain HTTP server. |
-| `HOLDFAST_DATA_DIR` | `data` | Directory for `holdfast.db`, mirrored Files, Upload temp files, Trash, and cached previews. |
-| `HOLDFAST_PUBLIC_BASE_URL` | `http://localhost:${HOLDFAST_PORT}` | Public base URL used when creating absolute Share Link URLs. |
-| `HOLDFAST_TRASH_RETENTION` | `720h` | How long trashed items stay before automatic purge. |
-| `HOLDFAST_TRASH_PURGE_INTERVAL` | `1h` | How often automatic Trash purge runs. Set to `0s` to disable. |
-| `HOLDFAST_RECONCILE_INTERVAL` | `1h` | How often interval Reconcile runs after startup. Set to `0s` to disable. |
+| Variable                        | Default                    | Description                                     |
+| ------------------------------- | -------------------------- | ----------------------------------------------- |
+| `HOLDFAST_PORT`                 | `8080`                     | TCP port for the HTTP server.                   |
+| `HOLDFAST_DATA_DIR`             | `data`                     | Directory for the database and all file state.  |
+| `HOLDFAST_PUBLIC_BASE_URL`      | `http://localhost:${PORT}` | Browser-facing URL for share links and cookies. |
+| `HOLDFAST_TRASH_RETENTION`      | `720h`                     | How long trashed items stay before purge.       |
+| `HOLDFAST_TRASH_PURGE_INTERVAL` | `1h`                       | How often the trash purge runs (`0s` disables). |
+| `HOLDFAST_RECONCILE_INTERVAL`   | `1h`                       | How often reconcile scans run (`0s` disables).  |
 
-Example:
+See the [configuration guide](docs/configuration.md) for details and the
+[deployment guide](docs/deployment.md) for reverse-proxy (TLS), systemd, Docker
+Compose, and backup instructions.
 
-```sh
-HOLDFAST_PORT=8081 \
-HOLDFAST_DATA_DIR=/var/lib/holdfast \
-HOLDFAST_PUBLIC_BASE_URL=https://holdfast.example.com \
-go run ./cmd/holdfast
-```
+## Documentation
 
-The app serves plain HTTP. Terminate TLS at a reverse proxy in production, forward
-`X-Forwarded-Proto` and `X-Forwarded-Host`, and set `HOLDFAST_PUBLIC_BASE_URL` to the URL
-Users open in their browsers. HTTPS public URLs cause session cookies to use `Secure`.
+| Guide                                    | Contents                                                       |
+| ---------------------------------------- | -------------------------------------------------------------- |
+| [Configuration](docs/configuration.md)   | Every environment variable, data directory layout.             |
+| [Deployment](docs/deployment.md)         | Docker, Compose, systemd, reverse proxies, backups, upgrades.  |
+| [Architecture](docs/architecture.md)     | How the pieces fit: DB-as-truth, uploads, previews, reconcile. |
+| [HTTP API](docs/api.md)                  | Full endpoint reference and a curl walkthrough.                |
+| [Development](docs/development.md)       | Building, testing, and repository layout for contributors.     |
+| [Product context](CONTEXT.md)            | Domain glossary and v1 scope.                                  |
+| [Frontend](web/README.md)                | The SvelteKit app: dev server, design system, e2e tests.       |
 
-## Data Layout
+## How it works
 
-Given `HOLDFAST_DATA_DIR=data`, the backend uses:
+The SQLite database is the source of truth for the file and folder tree; the directory
+tree under the data directory is a faithful mirror of it. That makes your data
+transparent — files sit on disk under their real names, ready for standard backup
+tools — while renames, moves, and shares stay instant and consistent because they are
+database operations. A background reconcile scan (startup, interval, and on-demand)
+detects drift between the two and repairs the database to match reality.
 
 ```text
 data/
-  holdfast.db              SQLite database
-  files/<user-id>/      mirrored active File/Folder tree
-  uploads/<user-id>/    temporary tus Upload data
-  trash/<user-id>/      soft-deleted File/Folder content
-  previews/<user-id>/   cached Preview assets
+  holdfast.db           SQLite database (authoritative)
+  files/<user-id>/      mirrored active file/folder tree
+  uploads/<user-id>/    in-progress resumable upload chunks
+  trash/<user-id>/      soft-deleted content awaiting purge
+  previews/<user-id>/   cached preview images
 ```
 
-Treat the database as authoritative. Direct disk edits are not the normal write path;
-Reconcile is the safety net that detects drift and updates DB state.
+Read more in the [architecture guide](docs/architecture.md).
 
-## API Walkthrough
+## Non-goals (v1)
 
-These examples assume the server is running locally:
+Holdfast deliberately stays small. Out of scope for now: desktop sync clients,
+groupware, plugins, real-time collaborative editing, federation, folder ZIP download,
+anonymous "drop box" upload links, quota enforcement, and share-link expiry/passwords.
+The full scope is recorded in [CONTEXT.md](CONTEXT.md).
 
-```sh
-BASE=http://localhost:8080
-ADMIN_COOKIE=/tmp/holdfast-admin-cookie.txt
-USER_COOKIE=/tmp/holdfast-user-cookie.txt
-```
+## Contributing
 
-Bootstrap the first Admin. This only works once:
+Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for how to set up a
+development environment, run the test suites, and submit changes. Security issues
+should go through [SECURITY.md](SECURITY.md) instead of the public tracker.
 
-```sh
-curl -sS -X POST "$BASE/api/bootstrap" \
-  -H 'Content-Type: application/json' \
-  -d '{"username":"admin","password":"correct horse battery staple"}'
-```
+## License
 
-Log in:
-
-```sh
-curl -sS -c "$ADMIN_COOKIE" -X POST "$BASE/api/login" \
-  -H 'Content-Type: application/json' \
-  -d '{"username":"admin","password":"correct horse battery staple"}'
-```
-
-Check the current session:
-
-```sh
-curl -sS -b "$ADMIN_COOKIE" "$BASE/api/session"
-```
-
-Create a User as the Admin. Save the returned `root_folder_id`; it is the User's private
-root Folder:
-
-```sh
-curl -sS -b "$ADMIN_COOKIE" -X POST "$BASE/api/users" \
-  -H 'Content-Type: application/json' \
-  -d '{"username":"alice","password":"alice password"}'
-```
-
-Log in as that User before operating on the User's private File tree:
-
-```sh
-curl -sS -c "$USER_COOKIE" -X POST "$BASE/api/login" \
-  -H 'Content-Type: application/json' \
-  -d '{"username":"alice","password":"alice password"}'
-```
-
-Create a Folder:
-
-```sh
-ROOT_FOLDER_ID=<alice-root-folder-id>
-
-curl -sS -b "$USER_COOKIE" -X POST "$BASE/api/folders/$ROOT_FOLDER_ID/folders" \
-  -H 'Content-Type: application/json' \
-  -d '{"name":"Projects"}'
-```
-
-List a Folder:
-
-```sh
-curl -sS -b "$USER_COOKIE" "$BASE/api/folders/$ROOT_FOLDER_ID"
-```
-
-Upload a File with tus. The filename and content type are base64-encoded in
-`Upload-Metadata`:
-
-```sh
-BODY='hello from holdfast'
-LEN=$(printf '%s' "$BODY" | wc -c | tr -d ' ')
-NAME=$(printf 'hello.txt' | base64)
-TYPE=$(printf 'text/plain' | base64)
-
-UPLOAD_URL=$(curl -sS -i -b "$USER_COOKIE" -X POST "$BASE/api/folders/$ROOT_FOLDER_ID/uploads" \
-  -H 'Tus-Resumable: 1.0.0' \
-  -H "Upload-Length: $LEN" \
-  -H "Upload-Metadata: filename $NAME,filetype $TYPE" \
-  | awk -F': ' 'tolower($1)=="location" {gsub("\r","",$2); print $2}')
-
-printf '%s' "$BODY" | curl -sS -i -b "$USER_COOKIE" -X PATCH "$UPLOAD_URL" \
-  -H 'Tus-Resumable: 1.0.0' \
-  -H 'Upload-Offset: 0' \
-  -H 'Content-Type: application/offset+octet-stream' \
-  --data-binary @-
-```
-
-The completed PATCH response includes `Holdfast-File-ID`. Use that ID for File operations:
-
-```sh
-FILE_ID=<holdfast-file-id>
-
-curl -sS -b "$USER_COOKIE" "$BASE/api/files/$FILE_ID/download"
-
-curl -sS -b "$USER_COOKIE" -X PATCH "$BASE/api/files/$FILE_ID" \
-  -H 'Content-Type: application/json' \
-  -d '{"name":"renamed.txt"}'
-
-curl -sS -b "$USER_COOKIE" "$BASE/api/files/$FILE_ID/preview"
-```
-
-Create a Share Link:
-
-```sh
-curl -sS -b "$USER_COOKIE" -X POST "$BASE/api/files/$FILE_ID/share-links" \
-  -H 'Content-Type: application/json' \
-  -d '{}'
-```
-
-The response includes an anonymous `url`. Anyone with that URL can resolve metadata and
-download the File:
-
-```sh
-SHARE_URL=<share-link-url>
-
-curl -sS "$SHARE_URL"
-curl -sS "$SHARE_URL/download"
-```
-
-Trash and restore:
-
-```sh
-curl -sS -b "$USER_COOKIE" -X DELETE "$BASE/api/files/$FILE_ID"
-curl -sS -b "$USER_COOKIE" "$BASE/api/trash"
-curl -sS -b "$USER_COOKIE" -X POST "$BASE/api/trash/files/$FILE_ID/restore"
-```
-
-Search and storage usage:
-
-```sh
-curl -sS -b "$USER_COOKIE" "$BASE/api/search?q=report"
-curl -sS -b "$USER_COOKIE" "$BASE/api/storage-usage"
-```
-
-Run Reconcile on demand as an Admin:
-
-```sh
-curl -sS -b "$ADMIN_COOKIE" -X POST "$BASE/api/admin/reconcile" \
-  -H 'Content-Type: application/json' \
-  -d '{}'
-```
-
-## Development Notes
-
-- Keep behavior aligned with `CONTEXT.md` and `docs/adr/*.md`.
-- Prefer HTTP behavior tests with temp SQLite and temp data directories for backend
-  changes.
-- The current backend route table is in `internal/server/app.go`.
-- Configuration loading is in `internal/config/config.go`.
-- Database migrations are embedded from `internal/db/migrations`.
+[AGPL-3.0](LICENSE). You can use, modify, and self-host Holdfast freely — but if you
+run a modified version for others over a network, you must make your modified source
+available to them. This keeps improvements to Holdfast open for everyone.

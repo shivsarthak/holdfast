@@ -1,25 +1,34 @@
 # AGENTS.md
 
-## Repository Context
+Ground rules for AI coding agents working in this repository.
 
-- Read `CONTEXT.md` and `docs/adr/*.md` before implementing product behavior.
-- Use the vocabulary from `CONTEXT.md`: User, Admin, File, Folder, Share Link, Trash, Reconcile, Upload, Preview.
-- Respect ADR 0001: the database is authoritative for the file tree; the on-disk tree is a mirror.
-- Respect ADR 0002: Docker is the primary full-preview distribution; the bare binary degrades gracefully.
+## Repository context
 
-## Implementation Rules
+- Read `CONTEXT.md` before implementing product behavior, and use its vocabulary:
+  User, Admin, File, Folder, Share Link, Trash, Reconcile, Upload, Preview.
+- Respect the two core decisions documented in `docs/architecture.md`: the database
+  is authoritative for the file tree (the on-disk tree is a mirror), and Docker is
+  the primary full-preview distribution (the bare binary degrades gracefully).
+- Features listed as out of scope in `CONTEXT.md` need an explicit human decision
+  before any implementation.
 
-- Implement exactly one GitHub issue at a time.
-- Stay within the issue acceptance criteria; do not implement blocked or downstream issues.
-- Prefer existing repository patterns once code exists.
-- Keep changes focused and avoid unrelated refactors.
-- Add focused tests for the behavior being implemented.
-- For backend work, prefer observable HTTP behavior tests with temp SQLite and temp data directories.
-- Do not implement frontend issues while `needs-design-review` is present.
+## Implementation rules
 
-## Git And Harness Rules
+- Stay within the task you were given; do not implement adjacent or downstream work.
+- Prefer existing repository patterns; keep changes focused and avoid unrelated
+  refactors.
+- Add focused tests for the behavior being implemented. For backend work, prefer
+  observable HTTP behavior tests with temp SQLite and temp data directories
+  (see `internal/testutil`).
+- Frontend work stays on the design tokens in `web/src/routes/layout.css` and the
+  patterns in `web/docs/DESIGN.md`.
+- Database schema changes are new numbered files under `internal/db/migrations/`;
+  never edit an existing migration.
 
-- Do not create branches.
-- Do not commit, push, close issues, or edit GitHub labels.
-- The agent loop harness owns verification, commits, pushes, and issue state changes.
-- If acceptance criteria cannot be satisfied, leave the worktree in a debuggable state and explain the blocker.
+## Verification
+
+- Backend: `go test ./...`
+- Frontend (from `web/`): `pnpm check`, `pnpm lint`, and the Playwright suites when
+  relevant.
+- If acceptance criteria cannot be satisfied, leave the worktree in a debuggable
+  state and explain the blocker instead of forcing a green state.
