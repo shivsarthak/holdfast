@@ -192,8 +192,10 @@
 					</Table.Head>
 				{/if}
 				{@render sortHeader('name', 'Name')}
+				<!-- Type is the least essential column: it drops below sm so Name, Size,
+				     and the actions kebab all stay on-screen on phones. -->
 				<Table.Head
-					class="text-muted-foreground h-[34px] w-32 text-[11px] font-semibold tracking-[.06em] uppercase"
+					class="text-muted-foreground h-[34px] w-32 text-[11px] font-semibold tracking-[.06em] uppercase max-sm:hidden"
 				>
 					Type
 				</Table.Head>
@@ -268,7 +270,7 @@
 									{/if}
 								</button>
 							</Table.Cell>
-							<Table.Cell class="text-muted-foreground py-0">Folder</Table.Cell>
+							<Table.Cell class="text-muted-foreground py-0 max-sm:hidden">Folder</Table.Cell>
 							<Table.Cell class="text-muted-foreground py-0 text-right font-mono text-[11px]"
 								>—</Table.Cell
 							>
@@ -348,7 +350,7 @@
 									{/if}
 								</button>
 							</Table.Cell>
-							<Table.Cell class="text-muted-foreground py-0">{kind.label}</Table.Cell>
+							<Table.Cell class="text-muted-foreground py-0 max-sm:hidden">{kind.label}</Table.Cell>
 							<Table.Cell class="text-muted-foreground py-0 text-right font-mono text-[11px]">
 								{formatBytes(file.size_bytes)}
 							</Table.Cell>

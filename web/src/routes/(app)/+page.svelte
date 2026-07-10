@@ -46,6 +46,7 @@
 	import FolderIcon from '@lucide/svelte/icons/folder';
 	import FolderOpenIcon from '@lucide/svelte/icons/folder-open';
 	import FolderInputIcon from '@lucide/svelte/icons/folder-input';
+	import PencilIcon from '@lucide/svelte/icons/pencil';
 	import CopyIcon from '@lucide/svelte/icons/copy';
 	import Trash2Icon from '@lucide/svelte/icons/trash-2';
 	import XIcon from '@lucide/svelte/icons/x';
@@ -530,6 +531,11 @@
 	// The item's location as breadcrumb labels — the crumbs already spell it out.
 	const detailsPath = $derived(crumbs.map((c) => c.label).join(' / '));
 
+	// Svelte transitions don't observe prefers-reduced-motion on their own; a
+	// zero duration turns the panel's slide into an instant swap. (SPA-only
+	// app — `ssr = false` — so matchMedia is safe at module scope.)
+	const slideDuration = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 250;
+
 	// Two or more selected keeps the panel open as a selection summary instead:
 	// counts, combined size, and the named items. Actions stay on the bulk bar —
 	// the summary is informational, so the two surfaces complement rather than
@@ -550,6 +556,9 @@
 	<div class="flex min-w-0 flex-1 flex-col overflow-y-auto">
 		<AppHeader {crumbs} oncrumbdrop={dropItems}>
 			{#snippet actions()}
+				<!-- The sidebar owns Upload on desktop; below md the sidebar is gone and
+				     touch can't drag files in, so the header carries it instead. -->
+				<UploadButton folderId={currentFolderId} class="h-8 rounded-lg px-3 md:hidden" />
 				{#if view === 'grid'}
 					<DropdownMenu.Root>
 						<DropdownMenu.Trigger>
@@ -670,9 +679,16 @@
 						</Empty.Description>
 					</Empty.Header>
 					<Empty.Content>
+						<!-- Empty-state CTAs teach the next step, so the labels never collapse
+						     to icons, and both buttons share the primary action's height. -->
 						<div class="flex flex-wrap items-center justify-center gap-2">
-							<UploadButton folderId={currentFolderId} />
-							<NewFolderDialog parentId={currentFolderId} oncreated={onFolderCreated} />
+							<UploadButton folderId={currentFolderId} label="always" />
+							<NewFolderDialog
+								parentId={currentFolderId}
+								oncreated={onFolderCreated}
+								label="always"
+								class="h-9 rounded-[9px] px-3.5"
+							/>
 						</div>
 					</Empty.Content>
 				</Empty.Root>
@@ -811,7 +827,7 @@
 		{@const actionCls =
 			'flex h-[35px] w-full items-center gap-2 rounded-lg px-3 text-[13px] font-medium transition-colors focus-visible:ring-ring/50 focus-visible:ring-2 focus-visible:outline-none'}
 		<aside
-			transition:slide={{ axis: 'x', duration: 250 }}
+			transition:slide={{ axis: 'x', duration: slideDuration }}
 			class="bg-card relative shrink-0 overflow-hidden border-l {multiSelection
 				? 'max-md:hidden'
 				: 'max-md:fixed max-md:top-[54px] max-md:right-0 max-md:bottom-0 max-md:z-30 max-md:max-w-[85vw] max-md:shadow-lg'}"
@@ -912,6 +928,14 @@
 						<button
 							type="button"
 							class="{actionCls} border-input bg-card hover:bg-secondary border"
+							onclick={() => (renameTarget = { type: 'file', file: item.file })}
+						>
+							<PencilIcon class="size-[15px]" />
+							Rename
+						</button>
+						<button
+							type="button"
+							class="{actionCls} border-input bg-card hover:bg-secondary border"
 							onclick={() => requestMove(item)}
 						>
 							<FolderInputIcon class="size-[15px]" />
@@ -923,7 +947,7 @@
 							onclick={() => requestDelete(item)}
 						>
 							<Trash2Icon class="size-[15px]" />
-							Delete
+							Move to Trash
 						</button>
 					</div>
 				{:else if item?.type === 'folder'}
@@ -953,6 +977,14 @@
 						<button
 							type="button"
 							class="{actionCls} border-input bg-card hover:bg-secondary border"
+							onclick={() => (renameTarget = { type: 'folder', folder: item.folder })}
+						>
+							<PencilIcon class="size-[15px]" />
+							Rename
+						</button>
+						<button
+							type="button"
+							class="{actionCls} border-input bg-card hover:bg-secondary border"
 							onclick={() => requestMove(item)}
 						>
 							<FolderInputIcon class="size-[15px]" />
@@ -964,7 +996,7 @@
 							onclick={() => requestDelete(item)}
 						>
 							<Trash2Icon class="size-[15px]" />
-							Delete
+							Move to Trash
 						</button>
 					</div>
 				{/if}
@@ -998,17 +1030,20 @@
 			<FolderInputIcon data-icon="inline-start" class="size-[15px]" />
 			<span class="sr-only sm:not-sr-only">Move</span>
 		</Button>
-		<Button
-			variant="outline"
-			size="sm"
-			class="border-input bg-card h-8 gap-2 rounded-lg font-medium shadow-none"
-			onclick={copySelection}
-			disabled={selectedFolders.size > 0}
-			title={selectedFolders.size > 0 ? 'Folders can’t be copied' : undefined}
-		>
-			<CopyIcon data-icon="inline-start" class="size-[15px]" />
-			<span class="sr-only sm:not-sr-only">Copy</span>
-		</Button>
+		<!-- The title lives on the wrapper: a disabled button has pointer-events
+		     off, so a title on the button itself would never surface. -->
+		<span title={selectedFolders.size > 0 ? 'Folders can’t be copied' : undefined}>
+			<Button
+				variant="outline"
+				size="sm"
+				class="border-input bg-card h-8 gap-2 rounded-lg font-medium shadow-none"
+				onclick={copySelection}
+				disabled={selectedFolders.size > 0}
+			>
+				<CopyIcon data-icon="inline-start" class="size-[15px]" />
+				<span class="sr-only sm:not-sr-only">Copy</span>
+			</Button>
+		</span>
 		<Button
 			variant="outline"
 			size="sm"

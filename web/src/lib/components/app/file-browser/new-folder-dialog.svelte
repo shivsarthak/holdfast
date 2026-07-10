@@ -1,6 +1,7 @@
 <script lang="ts">
 	import * as Dialog from '$lib/components/ui/dialog';
 	import * as Field from '$lib/components/ui/field';
+	import { cn } from '$lib/utils';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
 	import { Spinner } from '$lib/components/ui/spinner';
@@ -12,8 +13,19 @@
 	// single validated field. On success it reports the new folder to the parent
 	// so the listing can update, then closes and resets. The button is disabled
 	// until there is a destination folder to create in.
-	let { parentId, oncreated }: { parentId: string | null; oncreated: (folder: Folder) => void } =
-		$props();
+	let {
+		parentId,
+		oncreated,
+		label = 'responsive',
+		class: className
+	}: {
+		parentId: string | null;
+		oncreated: (folder: Folder) => void;
+		/** 'responsive' collapses the label to the icon below `sm`; 'always' keeps it. */
+		label?: 'responsive' | 'always';
+		/** Extra classes for the trigger button (e.g. the empty state's taller size). */
+		class?: string;
+	} = $props();
 
 	let open = $state(false);
 	let name = $state('');
@@ -55,12 +67,12 @@
 			<Button
 				variant="outline"
 				size="sm"
-				class="border-input bg-card h-8 gap-2 rounded-lg font-medium shadow-none"
+				class={cn('border-input bg-card h-8 gap-2 rounded-lg font-medium shadow-none', className)}
 				disabled={!parentId}
 				{...props}
 			>
 				<FolderPlusIcon data-icon="inline-start" class="size-[15px]" />
-				<span class="sr-only sm:not-sr-only">New folder</span>
+				<span class={label === 'always' ? undefined : 'sr-only sm:not-sr-only'}>New folder</span>
 			</Button>
 		{/snippet}
 	</Dialog.Trigger>
