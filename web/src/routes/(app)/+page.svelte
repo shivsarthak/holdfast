@@ -529,6 +529,17 @@
 
 	// The item's location as breadcrumb labels — the crumbs already spell it out.
 	const detailsPath = $derived(crumbs.map((c) => c.label).join(' / '));
+
+	// Two or more selected keeps the panel open as a selection summary instead:
+	// counts, combined size, and the named items. Actions stay on the bulk bar —
+	// the summary is informational, so the two surfaces complement rather than
+	// duplicate each other.
+	const multiSelection = $derived.by(() => {
+		if (selectionCount < 2 || !contents) return null;
+		const folders = contents.folders.filter((f) => selectedFolders.has(f.id));
+		const files = contents.files.filter((f) => selectedFiles.has(f.id));
+		return { folders, files, totalBytes: files.reduce((sum, f) => sum + f.size_bytes, 0) };
+	});
 </script>
 
 <svelte:head><title>Files · Cloud</title></svelte:head>
@@ -789,15 +800,24 @@
 	     selecting another item updates the panel in place; Escape or the ✕ clears
 	     the selection to close. Every action reuses the page's existing handlers —
 	     the panel is just a second surface for them. On mobile it overlays as a
-	     fixed sheet instead of crushing the content column. -->
-	{#if detailsItem}
+	     fixed sheet instead of crushing the content column.
+
+	     With two or more selected the panel stays open as a selection summary —
+	     counts, combined size, and the named items — while the bulk bar carries
+	     the actions. The summary hides on mobile: there the panel is a fixed
+	     overlay, which would sit over the very checkboxes being ticked. -->
+	{#if detailsItem || multiSelection}
 		{@const item = detailsItem}
 		{@const actionCls =
 			'flex h-[35px] w-full items-center gap-2 rounded-lg px-3 text-[13px] font-medium transition-colors focus-visible:ring-ring/50 focus-visible:ring-2 focus-visible:outline-none'}
 		<aside
 			transition:slide={{ axis: 'x', duration: 250 }}
-			class="bg-card relative shrink-0 overflow-hidden border-l max-md:fixed max-md:top-[54px] max-md:right-0 max-md:bottom-0 max-md:z-30 max-md:max-w-[85vw] max-md:shadow-lg"
-			aria-label="Details for {item.type === 'file' ? item.file.name : item.folder.name}"
+			class="bg-card relative shrink-0 overflow-hidden border-l {multiSelection
+				? 'max-md:hidden'
+				: 'max-md:fixed max-md:top-[54px] max-md:right-0 max-md:bottom-0 max-md:z-30 max-md:max-w-[85vw] max-md:shadow-lg'}"
+			aria-label={item
+				? `Details for ${item.type === 'file' ? item.file.name : item.folder.name}`
+				: `${selectionCount} items selected`}
 		>
 			<div class="flex h-full w-[280px] flex-col gap-[14px] overflow-y-auto p-[18px]">
 				<!-- Panel header: keeps the close control on the card surface, above the
@@ -815,7 +835,50 @@
 						<XIcon class="size-[15px]" />
 					</button>
 				</div>
-				{#if item.type === 'file'}
+				{#if multiSelection}
+					<div
+						class="bg-secondary flex h-[120px] shrink-0 flex-col items-center justify-center gap-1 overflow-hidden rounded-[10px] border"
+					>
+						<p class="text-[26px] leading-none font-bold tabular-nums">{selectionCount}</p>
+						<p class="text-muted-foreground text-[11.5px]">items selected</p>
+					</div>
+					<div class="flex flex-col gap-1.5">
+						<p class="text-[15px] font-bold">{selectionCount} selected</p>
+						<div class="text-muted-foreground flex flex-col gap-0.5 font-mono text-[11.5px]">
+							{#if multiSelection.folders.length > 0}
+								<p>
+									{multiSelection.folders.length}
+									{multiSelection.folders.length === 1 ? 'folder' : 'folders'}
+								</p>
+							{/if}
+							{#if multiSelection.files.length > 0}
+								<p>
+									{multiSelection.files.length}
+									{multiSelection.files.length === 1 ? 'file' : 'files'}
+									· {formatBytes(multiSelection.totalBytes)}
+								</p>
+							{/if}
+						</div>
+					</div>
+					<ul class="flex flex-col gap-2 border-t pt-[14px]" aria-label="Selected items">
+						{#each multiSelection.folders as folder (folder.id)}
+							<li class="flex items-center gap-2 text-[13px]">
+								<FolderIcon class="text-muted-foreground size-[15px] shrink-0" />
+								<span class="truncate" title={folder.name}>{folder.name}</span>
+							</li>
+						{/each}
+						{#each multiSelection.files as file (file.id)}
+							{@const kind = fileKind(file.content_type)}
+							<li class="flex items-center gap-2 text-[13px]">
+								<kind.icon class="text-muted-foreground size-[15px] shrink-0" />
+								<span class="min-w-0 flex-1 truncate" title={file.name}>{file.name}</span>
+								<span class="text-muted-foreground shrink-0 font-mono text-[11px]">
+									{formatBytes(file.size_bytes)}
+								</span>
+							</li>
+						{/each}
+					</ul>
+				{:else if item?.type === 'file'}
 					{@const kind = fileKind(item.file.content_type)}
 					<div class="h-[120px] shrink-0 overflow-hidden rounded-[10px] border">
 						{#key item.file.id}
@@ -863,7 +926,7 @@
 							Delete
 						</button>
 					</div>
-				{:else}
+				{:else if item?.type === 'folder'}
 					<div
 						class="bg-secondary flex h-[120px] shrink-0 items-center justify-center overflow-hidden rounded-[10px] border"
 					>
@@ -911,8 +974,8 @@
 </div>
 
 <!-- Bulk-action bar: floats bottom-center while two or more items are selected.
-     A single selection opens the details slide-over instead, so the two surfaces
-     never show at once, and the bar can't collide with the panel or the header.
+     It owns the bulk actions; the details panel shows only the selection
+     summary alongside it, so the two surfaces never compete for the same job.
      Escape (existing handler) or ✕ clears the selection. -->
 {#if selectionCount > 1}
 	<div
