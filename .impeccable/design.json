@@ -1,0 +1,179 @@
+{
+	"schemaVersion": 2,
+	"generatedAt": "2026-07-11T00:00:00Z",
+	"title": "Design System: Cloud (working name)",
+	"extensions": {
+		"colorMeta": {
+			"working-blue": {
+				"role": "primary",
+				"displayName": "Working Blue",
+				"canonical": "oklch(0.52 0.15 250)",
+				"tonalRamp": [
+					"oklch(0.2 0.15 250)",
+					"oklch(0.3 0.15 250)",
+					"oklch(0.4 0.15 250)",
+					"oklch(0.52 0.15 250)",
+					"oklch(0.62 0.13 250)",
+					"oklch(0.72 0.11 250)",
+					"oklch(0.84 0.07 250)",
+					"oklch(0.94 0.03 250)"
+				]
+			},
+			"warm-concrete": {
+				"role": "neutral",
+				"displayName": "Warm Concrete",
+				"canonical": "#f4f4f2",
+				"tonalRamp": [
+					"#1d1f24",
+					"#3a3c40",
+					"#75787f",
+					"#a9aaa8",
+					"#d4d4cf",
+					"#e2e2de",
+					"#ebebe8",
+					"#f4f4f2"
+				]
+			},
+			"ink": { "role": "neutral", "displayName": "Ink", "canonical": "#1d1f24" },
+			"destructive": {
+				"role": "semantic-error",
+				"displayName": "Signal Red",
+				"canonical": "oklch(0.52 0.15 25)"
+			}
+		},
+		"typographyMeta": {
+			"body": { "displayName": "Body", "purpose": "All human-facing UI text at 13.5px base." },
+			"machine": {
+				"displayName": "Machine",
+				"purpose": "Backend-computed values only: sizes, dates, paths, tokens."
+			}
+		},
+		"shadows": [
+			{
+				"name": "hover-lift",
+				"value": "0 1px 3px 0 rgb(0 0 0 / 0.06), 0 1px 2px -1px rgb(0 0 0 / 0.06)",
+				"purpose": "Interactive tiles on hover, paired with -1px translateY."
+			},
+			{
+				"name": "overlay",
+				"value": "0 16px 40px rgb(0 0 0 / 0.16)",
+				"purpose": "Dialogs, popovers, command palette, transfer tray."
+			}
+		],
+		"motion": [
+			{
+				"name": "state-transition",
+				"value": "150ms ease-out",
+				"purpose": "Hover/focus/selection changes; nothing blocks the task."
+			},
+			{
+				"name": "tile-in",
+				"value": "staggered entrance via --i index, disabled under prefers-reduced-motion",
+				"purpose": "File/folder grid entrance."
+			}
+		],
+		"breakpoints": [
+			{ "name": "sm", "value": "640px" },
+			{ "name": "md", "value": "768px (sidebar ↔ tabbar switch)" },
+			{ "name": "lg", "value": "1024px" }
+		]
+	},
+	"components": [
+		{
+			"name": "Primary Button",
+			"kind": "button",
+			"refersTo": "button-primary",
+			"description": "The one Working Blue action per surface.",
+			"html": "<button class=\"ds-btn-primary\">Upload</button>",
+			"css": ".ds-btn-primary { background: oklch(0.52 0.15 250); color: #fff; font-family: 'Instrument Sans Variable', sans-serif; font-size: 13.5px; font-weight: 500; padding: 8px 16px; border: none; border-radius: 8px; cursor: pointer; transition: background 150ms ease-out; } .ds-btn-primary:hover { background: oklch(0.46 0.15 250); } .ds-btn-primary:focus-visible { outline: 2px solid oklch(0.52 0.15 250); outline-offset: 2px; }"
+		},
+		{
+			"name": "Secondary Button",
+			"kind": "button",
+			"refersTo": "button-secondary",
+			"description": "Low-emphasis putty action.",
+			"html": "<button class=\"ds-btn-secondary\">Cancel</button>",
+			"css": ".ds-btn-secondary { background: #ebebe8; color: #1d1f24; font-family: 'Instrument Sans Variable', sans-serif; font-size: 13.5px; font-weight: 500; padding: 8px 16px; border: none; border-radius: 8px; cursor: pointer; transition: background 150ms ease-out; } .ds-btn-secondary:hover { background: #e2e2de; } .ds-btn-secondary:focus-visible { outline: 2px solid oklch(0.52 0.15 250); outline-offset: 2px; }"
+		},
+		{
+			"name": "Input",
+			"kind": "input",
+			"refersTo": "input",
+			"description": "Standard bordered text field with blue focus ring.",
+			"html": "<input class=\"ds-input\" placeholder=\"Folder name\" />",
+			"css": ".ds-input { background: #ffffff; color: #1d1f24; font-family: 'Instrument Sans Variable', sans-serif; font-size: 13.5px; padding: 8px 12px; border: 1px solid #d4d4cf; border-radius: 8px; width: 240px; } .ds-input:focus-visible { outline: 2px solid oklch(0.52 0.15 250); outline-offset: 0; border-color: oklch(0.52 0.15 250); } .ds-input::placeholder { color: #75787f; }"
+		},
+		{
+			"name": "Sidebar Nav Item (active)",
+			"kind": "nav",
+			"description": "Active nav row: blue-wash surface, working-blue text.",
+			"html": "<nav class=\"ds-nav\"><a class=\"ds-nav-item ds-active\" href=\"#\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z\"/></svg>My files</a><a class=\"ds-nav-item\" href=\"#\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M3 6h18\"/><path d=\"M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6\"/><path d=\"M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2\"/></svg>Trash</a></nav>",
+			"css": ".ds-nav { display: flex; flex-direction: column; gap: 2px; width: 200px; background: #ffffff; padding: 8px; border: 1px solid #e2e2de; border-radius: 10px; } .ds-nav-item { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 8px; color: #1d1f24; font-family: 'Instrument Sans Variable', sans-serif; font-size: 13.5px; font-weight: 500; text-decoration: none; transition: background 150ms ease-out; } .ds-nav-item:hover { background: #ebebe8; } .ds-nav-item.ds-active { background: oklch(0.94 0.03 250); color: oklch(0.45 0.15 250); }"
+		},
+		{
+			"name": "Folder Card",
+			"kind": "card",
+			"description": "Canonical grid folder tile: blue icon chip, name, mono subtitle, hover lift.",
+			"html": "<a class=\"ds-folder-card\" href=\"#\"><span class=\"ds-folder-chip\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z\"/></svg></span><span class=\"ds-folder-meta\"><span class=\"ds-folder-name\">Documents</span><span class=\"ds-folder-sub\">12 items</span></span></a>",
+			"css": ".ds-folder-card { display: flex; align-items: center; gap: 12px; width: 220px; padding: 12px 14px; background: #ffffff; border: 1px solid #e2e2de; border-radius: 10px; text-decoration: none; transition: transform 150ms ease-out, box-shadow 150ms ease-out; } .ds-folder-card:hover { transform: translateY(-1px); box-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.06), 0 1px 2px -1px rgb(0 0 0 / 0.06); } .ds-folder-chip { display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 8px; background: oklch(0.94 0.03 250); color: oklch(0.52 0.15 250); flex-shrink: 0; } .ds-folder-meta { display: flex; flex-direction: column; gap: 1px; min-width: 0; } .ds-folder-name { color: #1d1f24; font-family: 'Instrument Sans Variable', sans-serif; font-size: 13.5px; font-weight: 500; } .ds-folder-sub { color: #75787f; font-family: 'JetBrains Mono Variable', ui-monospace, monospace; font-size: 11px; }"
+		},
+		{
+			"name": "Machine Value",
+			"kind": "chip",
+			"description": "The mono ledger voice for backend-computed values.",
+			"html": "<span class=\"ds-machine\">2.4 MB · Jul 10, 2026</span>",
+			"css": ".ds-machine { color: #75787f; font-family: 'JetBrains Mono Variable', ui-monospace, monospace; font-size: 12px; }"
+		}
+	],
+	"narrative": {
+		"northStar": "The Quiet Workbench",
+		"overview": "A well-organized workshop: warm neutral surfaces, tools at hand, one working blue marking what's active. The interface is flat, bordered, and honest — structure comes from 1px hairlines on warm-concrete grey, not from shadows or decoration. Machine values are set in JetBrains Mono; everything human is Instrument Sans. The tool disappears into the task.",
+		"keyCharacteristics": [
+			"Warm-concrete surfaces separated by hairline borders; white raised panels",
+			"One working blue, used only where work happens",
+			"Instrument Sans UI at 13.5px base; JetBrains Mono for machine values",
+			"Flat at rest; shadow only as a response to state",
+			"Full dark mode via the same token set",
+			"Every data surface designs loading, empty, error, and loaded states"
+		],
+		"rules": [
+			{
+				"name": "The One Blue Rule",
+				"body": "Working Blue is the only accent. If a second accent seems needed, the answer is a blue tint, a neutral, or nothing.",
+				"section": "colors"
+			},
+			{
+				"name": "The Semantic Token Rule",
+				"body": "Colors are referenced only through semantic Tailwind utilities backed by layout.css variables. Raw hex/oklch in components is prohibited.",
+				"section": "colors"
+			},
+			{
+				"name": "The Mono Ledger Rule",
+				"body": "If the backend computed it (bytes, timestamps, IDs, URLs), it renders in JetBrains Mono. If a human typed it, it renders in Instrument Sans.",
+				"section": "typography"
+			},
+			{
+				"name": "The Earned Depth Rule",
+				"body": "No shadow without a reason: rest = border only, hover = small lift, overlay = big soft shadow.",
+				"section": "elevation"
+			}
+		],
+		"dos": [
+			"Do reference every color through semantic tokens; layout.css is the single source.",
+			"Do set machine values (sizes, dates, paths, tokens) in JetBrains Mono.",
+			"Do design all four states (loading skeleton, teaching empty, retryable error, loaded) for every data surface.",
+			"Do confirm destructive actions with AlertDialog, stating exactly what is deleted.",
+			"Do use flex + gap for spacing, the Table primitive for row lists, and the file-browser components for anything listing files.",
+			"Do honor prefers-reduced-motion on every animation and keep transitions in the 150–250ms band."
+		],
+		"donts": [
+			"Don't introduce consumer-cloud upsell chrome — no storage-plan banners or upgrade nags.",
+			"Don't build over-decorated dashboards: no gradient heroes, glassmorphism, neon chrome, or hero-metric card grids.",
+			"Don't invent strange custom controls where a standard affordance exists.",
+			"Don't ship barebones unstyled surfaces; self-hosted must not mean unpolished.",
+			"Don't smuggle in a different visual identity via one feature.",
+			"Don't add a second accent, raw hex in components, manual dark: overrides, display fonts, or shadows on resting bordered surfaces.",
+			"Don't use border-left/right stripes as accents, gradient text, or toast-only load errors."
+		]
+	}
+}

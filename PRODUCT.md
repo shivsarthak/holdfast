@@ -10,35 +10,45 @@ web
 
 ## Users
 
-Self-hosters and small teams running their own file storage. The Admin bootstraps the
-instance and creates accounts; each User works in a private file tree. They are in a
-task — uploading, browsing, organizing, and sharing files — usually on a desktop
-browser, sometimes on mobile web. A second, distinct audience is the **anonymous share
-recipient**: someone with no account who opens a Share Link to view/download a file or
-browse a shared folder. For them, the share page is the entire product.
+Self-hosters and small teams running their own file storage: homelab operators,
+developers, and privacy-minded people comfortable with admin work who value control,
+speed, and ownership. The Admin bootstraps the instance and creates accounts; each User
+works in a private file tree. They are in a task — uploading, browsing, organizing, and
+sharing files — usually on a desktop browser, sometimes on mobile web. A second,
+distinct audience is the **anonymous share recipient**: someone with no account who
+opens a Share Link to view/download a file or browse a shared folder. For them, the
+share page is the entire product.
 
 ## Product Purpose
 
 "Dropbox-simple file storage you can self-host in minutes, that stays fast even with
 lots of files." Upload, explore, and share files via link through a web dashboard.
 Success = the tool disappears into the task: fast lists, obvious affordances, reliable
-uploads, and share links a recipient trusts enough to click and download from.
+resumable uploads, and share links a recipient trusts enough to click and download
+from. It should feel like durable infrastructure that happens to be well-crafted.
 
 ## Brand Personality
 
-Calm, trustworthy, unremarkable-on-purpose. The current visual identity is deliberately
-stock shadcn-svelte (blue accent, rounded, Inter); a distinct identity (teal / square /
-Instrument Sans) is a deferred decision — do not introduce it piecemeal. Familiarity is
-the feature: components should read like the best-in-class file tools (Dropbox, Google
-Drive, Linear-grade polish) without novelty for its own sake.
+Calm, sturdy, understated. The identity is committed and shipping (the "Quiet
+Workbench" language in DESIGN.md): warm-concrete neutral surfaces separated by 1px
+hairline borders, a single working blue reserved for where work happens, Instrument
+Sans for UI text with JetBrains Mono for machine values (sizes, dates, paths), and a
+full dark mode. Craft is visible in restraint, not decoration. Familiarity is the
+feature: components should read like the best-in-class file tools (Dropbox, Google
+Drive, Linear-grade polish) without novelty for its own sake, while the warm surfaces
+and mono details keep it from being a Big-Tech clone.
 
 ## Anti-references
 
 - Consumer-cloud upsell chrome (storage-plan banners, "upgrade" nags) — this is self-hosted.
-- Over-decorated dashboards: gradient heroes, glassmorphism, metric-card grids.
+- Over-decorated dashboards: gradient heroes, glassmorphism, neon "futuristic" chrome,
+  hero-metric card grids.
 - Strange custom controls where a standard affordance exists (native-feeling menus,
   dialogs, and file rows only).
-- A new visual identity smuggled in via one feature — stay on the existing token set.
+- Barebones unstyled open-source tooling: raw tables, default fonts, "it works, ship
+  it" ugliness. Self-hosted must not mean unpolished.
+- A different visual identity smuggled in via one feature — every surface stays on the
+  committed token set in `web/src/routes/layout.css`.
 
 ## Design Principles
 
@@ -53,7 +63,8 @@ Drive, Linear-grade polish) without novelty for its own sake.
 
 ## Accessibility & Inclusion
 
-Target WCAG 2.1 AA: 4.5:1 body-text contrast, full keyboard paths for all file
-operations and dialogs, visible focus, `prefers-reduced-motion` alternatives, and
-accessible names on icon-only controls. Share pages must work without JavaScript-heavy
+Target WCAG 2.1 AA: ≥4.5:1 body-text contrast, full keyboard paths for all file
+operations and dialogs, visible focus (the `ring` token), `prefers-reduced-motion`
+alternatives for every animation, accessible names on icon-only controls, and never
+color alone to convey state. Share pages must work without JavaScript-heavy
 interaction patterns where feasible (plain links for downloads).
