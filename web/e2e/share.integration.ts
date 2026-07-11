@@ -65,6 +65,31 @@ async function uploadFile(page: Page, name: string, contents: string) {
 	});
 }
 
+/** A real 1×1 PNG — a previewable upload, so the backend generates a
+ * thumbnail the share page can render. */
+const PNG_BASE64 =
+	'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+
+/** A minimal one-page PDF (Helvetica text) for the inline PDF viewer path. */
+const PDF_BASE64 =
+	'JVBERi0xLjQKMSAwIG9iajw8L1R5cGUvQ2F0YWxvZy9QYWdlcyAyIDAgUj4+ZW5kb2JqCjIgMCBvYmo8PC9UeXBlL1BhZ2VzL0tpZHNbMyAwIFJdL0NvdW50IDE+PmVuZG9iagozIDAgb2JqPDwvVHlwZS9QYWdlL1BhcmVudCAyIDAgUi9NZWRpYUJveFswIDAgNjEyIDc5Ml0vQ29udGVudHMgNCAwIFIvUmVzb3VyY2VzPDwvRm9udDw8L0YxIDUgMCBSPj4+Pj4+ZW5kb2JqCjQgMCBvYmo8PC9MZW5ndGggNjA+PnN0cmVhbQpCVCAvRjEgNDggVGYgNzIgNzAwIFRkIChIRUxMTyBTQU5EQk9YIFBERikgVGogRVQKZW5kc3RyZWFtCmVuZG9iago1IDAgb2JqPDwvVHlwZS9Gb250L1N1YnR5cGUvVHlwZTEvQmFzZUZvbnQvSGVsdmV0aWNhPj5lbmRvYmoKdHJhaWxlcjw8L1Jvb3QgMSAwIFI+PgolJUVPRg==';
+
+/** Drop a binary file (from base64 bytes) onto the browser region. */
+async function uploadBinaryFile(page: Page, name: string, contentType: string, base64: string) {
+	const dataTransfer = await page.evaluateHandle(
+		({ fileName, type, data }) => {
+			const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+			const dt = new DataTransfer();
+			dt.items.add(new File([bytes], fileName, { type }));
+			return dt;
+		},
+		{ fileName: name, type: contentType, data: base64 }
+	);
+	const dropZone = page.getByRole('region', { name: /Folder contents/ });
+	await dropZone.dispatchEvent('drop', { dataTransfer });
+	await expect(fileTile(page, name)).toBeVisible({ timeout: 15_000 });
+}
+
 /** Open the share dialog for an item via its actions kebab. */
 async function openShareDialog(page: Page, itemName: string) {
 	await page.getByRole('button', { name: `Actions for ${itemName}` }).click();
@@ -130,7 +155,15 @@ test('folder share: create → browse anonymously → download → revoke → un
 	await anon.goto(`/share/${token}`);
 	await expect(anon.getByText('Shared with a link')).toBeVisible();
 	await expect(anon.getByText(folderName)).toBeVisible();
-	await expect(anon.getByRole('link', { name: rootFile, exact: true })).toBeVisible();
+	await expect(anon.getByRole('button', { name: rootFile, exact: true })).toBeVisible();
+
+	// Clicking a file opens the viewer (see-before-download); a text file has
+	// no inline preview, so the viewer offers the download honestly.
+	await anon.getByRole('button', { name: rootFile, exact: true }).click();
+	await expect(anon.getByRole('dialog')).toBeVisible();
+	await expect(anon.getByText('No preview for text files')).toBeVisible();
+	await anon.keyboard.press('Escape');
+	await expect(anon.getByRole('dialog')).toBeHidden();
 
 	// Per-file download straight from the anonymous endpoint, cookie-free.
 	const listing = await (await anonContext.request.get(`/api/share-links/${token}`)).json();
@@ -144,7 +177,7 @@ test('folder share: create → browse anonymously → download → revoke → un
 
 	// Browse into the subfolder and confirm the nested file downloads too.
 	await anon.getByRole('link', { name: nestedFolder }).click();
-	await expect(anon.getByRole('link', { name: nestedFile, exact: true })).toBeVisible();
+	await expect(anon.getByRole('button', { name: nestedFile, exact: true })).toBeVisible();
 	const subListing = await (await anonContext.request.get(`/api/share-links/${token}`)).json();
 	const inner = subListing.folders.find((f: { name: string }) => f.name === nestedFolder);
 	const innerContents = await (
@@ -257,4 +290,91 @@ test('shared page lists every active link, flags trashed targets, and revokes', 
 	await row.getByRole('button', { name: `Revoke link to ${fileName}` }).click();
 	await page.getByRole('alertdialog').getByRole('button', { name: 'Revoke link' }).click();
 	await expect(row).toBeHidden();
+});
+
+test('image share: anonymous visitor sees the thumbnail without a session', async ({
+	page,
+	browser
+}) => {
+	await ensureSignedIn(page);
+
+	const stamp = Date.now();
+	const fileName = `pixel-${stamp}.png`;
+	await uploadBinaryFile(page, fileName, 'image/png', PNG_BASE64);
+
+	await openShareDialog(page, fileName);
+	const token = await createLinkAndGrabToken(page, fileName);
+	await page.keyboard.press('Escape');
+
+	const { context: anonContext, page: anon } = await anonymousPage(browser);
+
+	// Thumbnails generate asynchronously after upload; wait for the anonymous
+	// preview endpoint to come up before rendering the page, so the <img>'s
+	// first load doesn't race the generator.
+	const resolved = await (await anonContext.request.get(`/api/share-links/${token}`)).json();
+	const previewUrl = `/api/share-links/${token}/files/${resolved.file.id}/preview`;
+	await expect
+		.poll(async () => (await anonContext.request.get(previewUrl)).status(), { timeout: 15_000 })
+		.toBe(200);
+
+	// The preview response is a raster thumbnail, hardened against being
+	// rendered as a document.
+	const preview = await anonContext.request.get(previewUrl);
+	expect(preview.headers()['content-type']).toBe('image/png');
+	expect(preview.headers()['x-content-type-options']).toBe('nosniff');
+	expect(preview.headers()['content-security-policy']).toContain("default-src 'none'");
+
+	// The single-file page renders the image itself (inline disposition), so
+	// the visitor sees the actual content before downloading.
+	await anon.goto(`/share/${token}`);
+	await expect(anon.getByRole('heading', { name: fileName })).toBeVisible();
+	const hero = anon.getByRole('img', { name: fileName });
+	await expect(hero).toBeVisible();
+	expect(await hero.getAttribute('src')).toBe(
+		`/api/share-links/${token}/files/${resolved.file.id}/download?disposition=inline`
+	);
+	await expect
+		.poll(async () => hero.evaluate((img: HTMLImageElement) => img.naturalWidth))
+		.toBeGreaterThan(0);
+
+	// And the inline response really is inline for passive media — while a
+	// document-like type would still come back as an attachment.
+	const inlineResp = await anonContext.request.get((await hero.getAttribute('src'))!);
+	expect(inlineResp.headers()['content-disposition']).toContain('inline');
+	expect(inlineResp.headers()['x-content-type-options']).toBe('nosniff');
+
+	await anonContext.close();
+});
+
+test('pdf share: renders in the browser viewer inline, HTML never does', async ({
+	page,
+	browser
+}) => {
+	await ensureSignedIn(page);
+
+	const stamp = Date.now();
+	const fileName = `report-${stamp}.pdf`;
+	await uploadBinaryFile(page, fileName, 'application/pdf', PDF_BASE64);
+
+	await openShareDialog(page, fileName);
+	const token = await createLinkAndGrabToken(page, fileName);
+	await page.keyboard.press('Escape');
+
+	const { context: anonContext, page: anon } = await anonymousPage(browser);
+	await anon.goto(`/share/${token}`);
+	await expect(anon.getByRole('heading', { name: fileName })).toBeVisible();
+
+	// The single-file page embeds the PDF in an iframe on the inline URL.
+	const frame = anon.locator(`iframe[title="${fileName}"]`);
+	await expect(frame).toBeVisible();
+	const frameSrc = await frame.getAttribute('src');
+	expect(frameSrc).toContain('disposition=inline');
+
+	// The inline response is a real inline PDF with the declared type binding.
+	const inlineResp = await anonContext.request.get(frameSrc!);
+	expect(inlineResp.headers()['content-type']).toBe('application/pdf');
+	expect(inlineResp.headers()['content-disposition']).toContain('inline');
+	expect(inlineResp.headers()['x-content-type-options']).toBe('nosniff');
+
+	await anonContext.close();
 });

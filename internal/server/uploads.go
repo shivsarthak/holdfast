@@ -351,6 +351,12 @@ func (a *App) serveFileDownload(w http.ResponseWriter, r *http.Request, file fil
 // media the browser renders passively (images, audio, video) plus PDF. Types
 // that can execute script in our origin — text/html, image/svg+xml, XML — are
 // excluded, so an uploaded document can only ever be downloaded, never run.
+// The same policy covers the anonymous share endpoints: nosniff makes the
+// declared type binding (mislabeled bytes fail to parse, they never become
+// HTML), and PDF is acceptable because browsers render it in an isolated
+// viewer process whose embedded JavaScript cannot reach our origin's DOM or
+// cookies. (A sandboxed iframe would be stricter still, but Chromium refuses
+// to render PDFs inside sandboxed frames under any token combination.)
 func inlineSafeContentType(contentType string) bool {
 	mediaType, _, err := mime.ParseMediaType(contentType)
 	if err != nil {

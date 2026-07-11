@@ -6,10 +6,13 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"os"
 	"path"
+	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/shivsarthak/holdfast/internal/server"
 	"github.com/shivsarthak/holdfast/internal/testutil"
 )
 
@@ -613,4 +616,145 @@ func tokenFromShareURL(t *testing.T, rawURL, publicBasePath string) string {
 		t.Fatalf("Share Link URL %q missing token", rawURL)
 	}
 	return token
+}
+
+// Shared previews are token-authorized exactly like shared downloads: in-scope
+// files serve the cached thumbnail anonymously, out-of-scope files 404, a
+// trashed target answers 410, a revoked link 404 — and anonymous requests
+// never trigger preview generation.
+func TestSharedFilePreviewAnonymousAccessScopeTrashAndRevoke(t *testing.T) {
+	previewer := newFakePreviewer()
+	h, alice, aliceCookie := setupAlice(t)
+	h.App.SetPreviewer(previewer)
+
+	docs := createTestFolder(t, h, alice.RootFolderID, "Docs", aliceCookie)
+	insideID := uploadTestFile(t, h, docs.ID, "inside.png", "image/png", []byte("inside bytes"), aliceCookie)
+	outsideID := uploadTestFile(t, h, alice.RootFolderID, "outside.png", "image/png", []byte("outside bytes"), aliceCookie)
+	waitForPreviewGenerate(t, previewer)
+	waitForPreviewGenerate(t, previewer)
+	uploadGenerates := previewer.generateCallCount()
+
+	previewPath := filepath.Join(h.DataDir, "shared-preview.png")
+	previewBytes := []byte("shared preview bytes")
+	if err := os.WriteFile(previewPath, previewBytes, 0o640); err != nil {
+		t.Fatalf("write preview fixture: %v", err)
+	}
+	previewer.mu.Lock()
+	previewer.previewAsset = server.PreviewAsset{Path: previewPath, ContentType: "image/png", Name: "preview.png"}
+	previewer.mu.Unlock()
+
+	share := createShareLink(t, h, "/api/folders/"+docs.ID+"/share-links", aliceCookie)
+	token := tokenFromShareURL(t, share.URL, "")
+	shareURL := h.URL("/api/share-links/" + url.PathEscape(token))
+
+	resp := anonymousRequest(t, http.MethodGet, shareURL+"/files/"+insideID+"/preview", "")
+	got, err := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if err != nil {
+		t.Fatalf("read shared preview: %v", err)
+	}
+	if resp.StatusCode != http.StatusOK || !bytes.Equal(got, previewBytes) {
+		t.Fatalf("shared preview status/body = %d %q, want %d with fixture bytes", resp.StatusCode, got, http.StatusOK)
+	}
+	if resp.Header.Get("X-Content-Type-Options") != "nosniff" {
+		t.Fatalf("shared preview missing nosniff header")
+	}
+	if csp := resp.Header.Get("Content-Security-Policy"); !strings.Contains(csp, "default-src 'none'") || !strings.Contains(csp, "sandbox") {
+		t.Fatalf("shared preview CSP = %q, want default-src 'none' with sandbox", csp)
+	}
+
+	resp = anonymousRequest(t, http.MethodGet, shareURL+"/files/"+outsideID+"/preview", "")
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("out-of-scope shared preview status = %d, want %d; body %s", resp.StatusCode, http.StatusNotFound, readBody(t, resp))
+	}
+	if got := previewer.generateCallCount(); got != uploadGenerates {
+		t.Fatalf("Generate calls after anonymous previews = %d, want %d (uploads only)", got, uploadGenerates)
+	}
+
+	fileShare := createShareLink(t, h, "/api/files/"+insideID+"/share-links", aliceCookie)
+	fileToken := tokenFromShareURL(t, fileShare.URL, "")
+	fileShareURL := h.URL("/api/share-links/" + url.PathEscape(fileToken))
+
+	resp = anonymousRequest(t, http.MethodGet, fileShareURL+"/files/"+insideID+"/preview", "")
+	io.Copy(io.Discard, resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("file-link shared preview status = %d, want %d", resp.StatusCode, http.StatusOK)
+	}
+	resp = anonymousRequest(t, http.MethodGet, fileShareURL+"/files/"+outsideID+"/preview", "")
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("file-link preview of other file status = %d, want %d", resp.StatusCode, http.StatusNotFound)
+	}
+
+	deleteResp := deleteWithCookie(t, h, "/api/files/"+insideID, aliceCookie)
+	deleteResp.Body.Close()
+	if deleteResp.StatusCode != http.StatusNoContent {
+		t.Fatalf("trash shared file status = %d, want %d", deleteResp.StatusCode, http.StatusNoContent)
+	}
+	resp = anonymousRequest(t, http.MethodGet, fileShareURL+"/files/"+insideID+"/preview", "")
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusGone {
+		t.Fatalf("trashed shared preview status = %d, want %d", resp.StatusCode, http.StatusGone)
+	}
+	restoreResp := requestWithCookie(t, h, http.MethodPost, "/api/trash/files/"+insideID+"/restore", "", aliceCookie)
+	restoreResp.Body.Close()
+	if restoreResp.StatusCode != http.StatusOK {
+		t.Fatalf("restore shared file status = %d, want %d", restoreResp.StatusCode, http.StatusOK)
+	}
+
+	revokeResp := deleteWithCookie(t, h, "/api/share-links/"+fileShare.ID, aliceCookie)
+	revokeResp.Body.Close()
+	if revokeResp.StatusCode != http.StatusNoContent {
+		t.Fatalf("revoke Share Link status = %d, want %d", revokeResp.StatusCode, http.StatusNoContent)
+	}
+	resp = anonymousRequest(t, http.MethodGet, fileShareURL+"/files/"+insideID+"/preview", "")
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("revoked shared preview status = %d, want %d", resp.StatusCode, http.StatusNotFound)
+	}
+}
+
+// The share page renders media and PDFs in place, so shared downloads honor
+// ?disposition=inline — but only for the safe allowlist. Types that could
+// execute script in our origin (HTML, SVG) always come back as attachments,
+// no matter what disposition the request asks for.
+func TestSharedDownloadInlineDispositionLimitedToSafeTypes(t *testing.T) {
+	h, alice, aliceCookie := setupAlice(t)
+
+	cases := []struct {
+		name        string
+		contentType string
+		wantInline  bool
+	}{
+		{"photo.png", "image/png", true},
+		{"clip.mp4", "video/mp4", true},
+		{"voice.mp3", "audio/mpeg", true},
+		{"doc.pdf", "application/pdf", true},
+		{"logo.svg", "image/svg+xml", false},
+		{"page.html", "text/html", false},
+	}
+
+	for _, tc := range cases {
+		fileID := uploadTestFile(t, h, alice.RootFolderID, tc.name, tc.contentType, []byte("bytes of "+tc.name), aliceCookie)
+		share := createShareLink(t, h, "/api/files/"+fileID+"/share-links", aliceCookie)
+		token := tokenFromShareURL(t, share.URL, "")
+		shareURL := h.URL("/api/share-links/" + url.PathEscape(token))
+
+		resp := anonymousRequest(t, http.MethodGet, shareURL+"/files/"+fileID+"/download?disposition=inline", "")
+		disposition := resp.Header.Get("Content-Disposition")
+		io.Copy(io.Discard, resp.Body)
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("%s: shared inline download status = %d, want %d", tc.name, resp.StatusCode, http.StatusOK)
+		}
+		wantPrefix := "attachment"
+		if tc.wantInline {
+			wantPrefix = "inline"
+		}
+		if !strings.HasPrefix(disposition, wantPrefix) {
+			t.Fatalf("%s (%s): Content-Disposition = %q, want %s", tc.name, tc.contentType, disposition, wantPrefix)
+		}
+	}
 }

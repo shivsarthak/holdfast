@@ -19,18 +19,32 @@
 	let {
 		file = $bindable(null),
 		files = [],
-		onShare
+		onShare,
+		urls = {
+			download: (f) => api.fileDownloadUrl(f.id),
+			inline: (f) => api.fileInlineUrl(f.id)
+		}
 	}: {
 		/** The file being viewed; null closes the viewer. */
 		file: ListedFile | null;
 		/** The viewer walks these (the folder's files, in view order). */
 		files?: ListedFile[];
 		onShare?: (file: ListedFile) => void;
+		/** URL builders — default to the session-authenticated endpoints; the
+		 * public share page swaps in its token-scoped ones. `inline` returning
+		 * null disables in-place rendering for that file (it falls back to the
+		 * download-to-open shell), matching what the backend will refuse to
+		 * serve inline anyway (e.g. SVGs, which are never served inline). */
+		urls?: {
+			download: (file: ListedFile) => string;
+			inline: (file: ListedFile) => string | null;
+		};
 	} = $props();
 
 	const kind = $derived(file ? fileKind(file.content_type) : null);
+	const inlineSrc = $derived(file ? urls.inline(file) : null);
 	const media = $derived.by(() => {
-		if (!file) return 'other';
+		if (!file || inlineSrc === null) return 'other';
 		const type = file.content_type.split(';', 1)[0].trim().toLowerCase();
 		if (type.startsWith('image/')) return 'image';
 		if (type.startsWith('video/')) return 'video';
@@ -102,7 +116,7 @@
 								<span class="max-sm:sr-only">Share link</span>
 							</button>
 						{/if}
-						<a href={api.fileDownloadUrl(file.id)} download class={actionBtnCls}>
+						<a href={urls.download(file)} download class={actionBtnCls}>
 							<DownloadIcon class="size-[15px]" />
 							<span class="max-sm:sr-only">Download</span>
 						</a>
@@ -117,7 +131,7 @@
 					{#key file.id}
 						{#if media === 'image'}
 							<img
-								src={api.fileInlineUrl(file.id)}
+								src={inlineSrc}
 								alt={file.name}
 								class={cn(
 									'max-h-full max-w-full rounded-md object-contain transition-opacity duration-200 motion-reduce:transition-none',
@@ -128,19 +142,15 @@
 							/>
 						{:else if media === 'video'}
 							<!-- svelte-ignore a11y_media_has_caption -->
-							<video
-								src={api.fileInlineUrl(file.id)}
-								controls
-								class="max-h-full max-w-full rounded-md"
-							></video>
+							<video src={inlineSrc} controls class="max-h-full max-w-full rounded-md"></video>
 						{:else if media === 'audio'}
 							<div class="flex w-full max-w-md flex-col items-center gap-6">
 								<kind.icon class="size-12 text-white/70" />
-								<audio src={api.fileInlineUrl(file.id)} controls class="w-full"></audio>
+								<audio src={inlineSrc} controls class="w-full"></audio>
 							</div>
 						{:else if media === 'pdf'}
 							<iframe
-								src={api.fileInlineUrl(file.id)}
+								src={inlineSrc}
 								title={file.name}
 								class="h-full w-full rounded-md border border-white/10 bg-white"
 							></iframe>
@@ -153,7 +163,7 @@
 									</p>
 									<p class="text-[12.5px] text-white/60">Download it to open it on your machine.</p>
 								</div>
-								<a href={api.fileDownloadUrl(file.id)} download class={actionBtnCls}>
+								<a href={urls.download(file)} download class={actionBtnCls}>
 									<DownloadIcon class="size-[15px]" />
 									Download
 								</a>

@@ -55,6 +55,23 @@ const SPREADSHEET = new Set([
 	'application/vnd.oasis.opendocument.spreadsheet'
 ]);
 
+/** The viewer's media families. Mirrors the backend's inline-disposition
+ * allowlist shape: image/video/audio render in native passive elements, PDF
+ * renders in an iframe (the browser's PDF viewer is process-isolated from our
+ * origin), and 'other' means download-to-open. SVG counts as 'other': the
+ * server never serves it inline, so offering an image frame would just break. */
+export type MediaKind = 'image' | 'video' | 'audio' | 'pdf' | 'other';
+
+export function mediaKind(contentType: string): MediaKind {
+	const type = baseType(contentType || 'application/octet-stream');
+	if (type === 'image/svg+xml') return 'other';
+	if (type.startsWith('image/')) return 'image';
+	if (type.startsWith('video/')) return 'video';
+	if (type.startsWith('audio/')) return 'audio';
+	if (type === 'application/pdf') return 'pdf';
+	return 'other';
+}
+
 export function fileKind(contentType: string): FileKind {
 	const type = baseType(contentType || 'application/octet-stream');
 

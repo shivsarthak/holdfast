@@ -5,7 +5,9 @@
 	import * as Table from '$lib/components/ui/table';
 	import { Button } from '$lib/components/ui/button';
 	import { Skeleton } from '$lib/components/ui/skeleton';
-	import { fileKind } from '$lib/components/app/file-browser/file-kind';
+	import { fileKind, mediaKind } from '$lib/components/app/file-browser/file-kind';
+	import FileThumbnail from '$lib/components/app/file-browser/file-thumbnail.svelte';
+	import FilePreview from '$lib/components/app/file-browser/file-preview.svelte';
 	import {
 		api,
 		ApiError,
@@ -154,6 +156,18 @@
 		observer.observe(sentinel);
 		return () => observer.disconnect();
 	});
+
+	// The full-screen viewer for files in a shared folder, wired to the
+	// token-scoped endpoints. Inline rendering matches the backend allowlist:
+	// passive media plus PDF (browsers isolate their PDF viewer from our
+	// origin); script-capable types (HTML, SVG) are download-to-open.
+	let viewerFile = $state<ListedFile | null>(null);
+
+	function sharedInlineUrl(file: ListedFile): string | null {
+		return mediaKind(file.content_type) !== 'other'
+			? api.sharedFileInlineUrl(token, file.id)
+			: null;
+	}
 </script>
 
 <svelte:head><title>{title}</title></svelte:head>
@@ -197,13 +211,54 @@
 		{:else if view.kind === 'file'}
 			{@const kind = fileKind(view.file.content_type)}
 			{@const Icon = kind.icon}
+			{@const media = mediaKind(view.file.content_type)}
+			{@const inlineUrl = sharedInlineUrl(view.file)}
 			<div class="flex flex-1 items-center justify-center py-10">
-				<div class="flex w-full max-w-sm flex-col items-center gap-5 text-center">
-					<span
-						class="bg-secondary text-muted-foreground flex size-16 items-center justify-center rounded-[11px] border"
-					>
-						<Icon class="size-[26px]" />
-					</span>
+				<div
+					class={[
+						'flex w-full flex-col items-center gap-5 text-center',
+						media === 'image' || media === 'video' || media === 'pdf' ? 'max-w-2xl' : 'max-w-sm'
+					]}
+				>
+					{#if inlineUrl !== null && media === 'image'}
+						<!-- Media and PDFs render in place so visitors see what they're
+						     downloading. Script-capable types never get an inline URL,
+						     and the anonymous endpoints force them to download anyway. -->
+						<img
+							src={inlineUrl}
+							alt={view.file.name}
+							class="bg-secondary max-h-[55svh] max-w-full rounded-[11px] border object-contain"
+						/>
+					{:else if inlineUrl !== null && media === 'video'}
+						<!-- svelte-ignore a11y_media_has_caption -->
+						<video src={inlineUrl} controls class="max-h-[55svh] max-w-full rounded-[11px] border"
+						></video>
+					{:else if inlineUrl !== null && media === 'audio'}
+						<span
+							class="bg-secondary text-muted-foreground flex size-16 items-center justify-center rounded-[11px] border"
+						>
+							<Icon class="size-[26px]" />
+						</span>
+						<audio src={inlineUrl} controls class="w-full max-w-sm"></audio>
+					{:else if inlineUrl !== null && media === 'pdf'}
+						<iframe
+							src={inlineUrl}
+							title={view.file.name}
+							class="bg-card h-[65svh] w-full rounded-[11px] border"
+						></iframe>
+					{:else if kind.previewable}
+						<!-- Token-scoped thumbnail from the share preview endpoint; the
+						     component falls back to its type placeholder if none exists. -->
+						<div class="h-44 w-full max-w-sm overflow-hidden rounded-[11px] border">
+							<FileThumbnail file={view.file} src={api.sharedFilePreviewUrl(token, view.file.id)} />
+						</div>
+					{:else}
+						<span
+							class="bg-secondary text-muted-foreground flex size-16 items-center justify-center rounded-[11px] border"
+						>
+							<Icon class="size-[26px]" />
+						</span>
+					{/if}
 					<div class="flex flex-col gap-1.5">
 						<h1 class="text-lg font-bold break-words" style="overflow-wrap: anywhere;">
 							{view.file.name}
@@ -329,22 +384,44 @@
 									{@const downloadHref = api.sharedFileDownloadUrl(token, file.id)}
 									<Table.Row class="h-11">
 										<Table.Cell class="w-full max-w-0">
-											<a
-												href={downloadHref}
-												download
-												class="group focus-visible:ring-ring/50 flex items-center gap-3 rounded-sm focus-visible:ring-3 focus-visible:outline-none"
+											<!-- Opens the viewer so visitors can see the file before
+											     deciding to download; the row's Download button keeps
+											     the direct attachment path. -->
+											<button
+												type="button"
+												onclick={() => (viewerFile = file)}
+												class="group focus-visible:ring-ring/50 flex w-full items-center gap-3 rounded-sm text-left focus-visible:ring-3 focus-visible:outline-none"
 											>
 												<span
-													class="text-muted-foreground flex size-7 shrink-0 items-center justify-center"
+													class="text-muted-foreground relative flex size-7 shrink-0 items-center justify-center overflow-hidden"
+													class:rounded-md={kind.previewable}
+													class:border={kind.previewable}
+													class:bg-secondary={kind.previewable}
 												>
 													<Icon class="size-4" />
+													{#if kind.previewable}
+														<!-- Thumbnail covers the type icon once loaded; a broken
+														     image hides itself, so the icon stays the fallback. -->
+														<img
+															src={api.sharedFilePreviewUrl(token, file.id)}
+															alt=""
+															loading="lazy"
+															decoding="async"
+															class="absolute inset-0 h-full w-full object-cover"
+															onerror={(event) =>
+																(event.currentTarget as HTMLImageElement).style.setProperty(
+																	'display',
+																	'none'
+																)}
+														/>
+													{/if}
 												</span>
 												<span
 													class="group-hover:text-primary truncate font-medium transition-colors"
 												>
 													{file.name}
 												</span>
-											</a>
+											</button>
 										</Table.Cell>
 										<Table.Cell class="text-muted-foreground hidden text-[12.5px] sm:table-cell"
 											>{kind.label}</Table.Cell
@@ -375,6 +452,16 @@
 					{/if}
 				{/if}
 			</div>
+
+			<!-- Same full-screen viewer as the app, on token-scoped URLs. -->
+			<FilePreview
+				bind:file={viewerFile}
+				files={sortedFiles}
+				urls={{
+					download: (f) => api.sharedFileDownloadUrl(token, f.id),
+					inline: sharedInlineUrl
+				}}
+			/>
 		{:else if view.kind === 'unavailable'}
 			<div class="flex flex-1 items-center justify-center">
 				<Empty.Root>

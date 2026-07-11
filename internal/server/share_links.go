@@ -389,49 +389,96 @@ func (a *App) handleDownloadSharedLinkFile(w http.ResponseWriter, r *http.Reques
 }
 
 func (a *App) handleDownloadSharedFile(w http.ResponseWriter, r *http.Request) {
-	link, err := a.readShareLinkByToken(r.Context(), strings.TrimSpace(r.PathValue("token")))
-	if err == sql.ErrNoRows {
-		respondError(w, http.StatusNotFound, "share link not found")
+	file, path, ok := a.sharedScopedFileFromRequest(w, r)
+	if !ok {
+		return
+	}
+	// Shares the session endpoints' inline policy (see inlineSafeContentType):
+	// the share page renders images/video/audio/PDF in place; script-capable
+	// types (HTML, SVG, XML) are always attachments.
+	a.serveFileDownload(w, r, file, path)
+}
+
+// handleGetSharedFilePreview serves the thumbnail for a file reachable through
+// a Share Link — no session required, possession of the token is the grant.
+// It authorizes with the exact same scoped lookup as the shared download
+// handler (valid token, file inside the shared subtree, nothing trashed) and
+// then only reads the already-generated preview asset: anonymous traffic can
+// never trigger thumbnail generation, so a stranger with a link cannot make
+// the server spawn ffmpeg/pdftoppm work. Missing previews are a plain 404,
+// indistinguishable from an unknown file.
+func (a *App) handleGetSharedFilePreview(w http.ResponseWriter, r *http.Request) {
+	file, _, ok := a.sharedScopedFileFromRequest(w, r)
+	if !ok {
+		return
+	}
+	if a.previewer == nil {
+		respondError(w, http.StatusNotFound, "preview not ready")
+		return
+	}
+	asset, err := a.previewer.Preview(r.Context(), previewFileFromRecord(file))
+	if errors.Is(err, ErrPreviewNotReady) {
+		respondError(w, http.StatusNotFound, "preview not ready")
 		return
 	}
 	if err != nil {
-		respondError(w, http.StatusInternalServerError, "read share link")
+		respondError(w, http.StatusInternalServerError, "read preview")
 		return
+	}
+	a.servePreviewAsset(w, r, asset)
+}
+
+// sharedScopedFileFromRequest resolves {token}/files/{id} to an authorized
+// file record, writing the error response itself when it returns ok=false.
+// Every token-scoped per-file endpoint (download, preview) must authorize
+// through this single path so their access checks cannot drift apart.
+// Status contract: 404 for unknown/revoked links, out-of-scope files, and
+// missing files under a live folder link; 410 when the link is valid but its
+// target subtree is in the owner's Trash.
+func (a *App) sharedScopedFileFromRequest(w http.ResponseWriter, r *http.Request) (fileRecord, string, bool) {
+	link, err := a.readShareLinkByToken(r.Context(), strings.TrimSpace(r.PathValue("token")))
+	if err == sql.ErrNoRows {
+		respondError(w, http.StatusNotFound, "share link not found")
+		return fileRecord{}, "", false
+	}
+	if err != nil {
+		respondError(w, http.StatusInternalServerError, "read share link")
+		return fileRecord{}, "", false
 	}
 
 	fileID := strings.TrimSpace(r.PathValue("id"))
 	if fileID == "" {
 		respondError(w, http.StatusNotFound, "file not found")
-		return
+		return fileRecord{}, "", false
 	}
 	if link.TargetType == shareTargetFile && fileID != link.TargetID {
 		respondError(w, http.StatusNotFound, "file not found")
-		return
+		return fileRecord{}, "", false
 	}
 
 	file, path, err := a.sharedScopedFileDownload(r.Context(), link, fileID)
 	if err == sql.ErrNoRows {
 		if link.TargetType == shareTargetFile {
 			respondShareUnavailable(w)
-			return
+			return fileRecord{}, "", false
 		}
 		available, availableErr := a.sharedFolderTargetAvailable(r.Context(), link.UserID, link.TargetID)
 		if availableErr != nil {
 			respondError(w, http.StatusInternalServerError, "read shared folder")
-			return
+			return fileRecord{}, "", false
 		}
 		if !available {
 			respondShareUnavailable(w)
-			return
+			return fileRecord{}, "", false
 		}
 		respondError(w, http.StatusNotFound, "file not found")
-		return
+		return fileRecord{}, "", false
 	}
 	if err != nil {
 		respondError(w, http.StatusInternalServerError, "read shared file")
-		return
+		return fileRecord{}, "", false
 	}
-	a.serveFileDownload(w, r, file, path)
+	return file, path, true
 }
 
 func (a *App) createShareLink(ctx context.Context, userID, targetType, targetID, label string) (shareLinkRecord, string, error) {

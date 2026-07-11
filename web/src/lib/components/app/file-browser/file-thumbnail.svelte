@@ -14,8 +14,11 @@
 	// (the backend would only 404).
 	// Parent grids key each tile by file id, so this component's state resets
 	// when the tile is reused.
-	let { file }: { file: ListedFile } = $props();
+	// `src` overrides the session-authenticated preview URL — the public share
+	// page passes its token-scoped preview endpoint instead.
+	let { file, src }: { file: ListedFile; src?: string } = $props();
 
+	const previewSrc = $derived(src ?? api.filePreviewUrl(file.id));
 	const kind = $derived(fileKind(file.content_type));
 	let failed = $state(false);
 	let loaded = $state(false);
@@ -42,7 +45,7 @@
 >
 	{#if kind.previewable && !failed}
 		<img
-			src={api.filePreviewUrl(file.id)}
+			src={previewSrc}
 			alt=""
 			data-testid="file-thumbnail"
 			loading="lazy"

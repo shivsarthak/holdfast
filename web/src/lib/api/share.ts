@@ -27,3 +27,16 @@ export function listSharedFolder(
 export function sharedFileDownloadUrl(token: string, fileId: string): string {
 	return `/api/share-links/${encodeURIComponent(token)}/files/${encodeURIComponent(fileId)}/download`;
 }
+
+/** Inline-disposition download URL for the share page's media viewer. The
+ * backend only honors inline for its safe allowlist (images, video, audio,
+ * PDF — never SVG/HTML); everything else stays an attachment. */
+export function sharedFileInlineUrl(token: string, fileId: string): string {
+	return `${sharedFileDownloadUrl(token, fileId)}?disposition=inline`;
+}
+
+/** Thumbnail URL for a file within a shared link. Same token-scoped grant as
+ * the download; serves only pre-generated previews (404 until one exists). */
+export function sharedFilePreviewUrl(token: string, fileId: string): string {
+	return `/api/share-links/${encodeURIComponent(token)}/files/${encodeURIComponent(fileId)}/preview`;
+}

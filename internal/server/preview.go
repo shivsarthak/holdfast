@@ -150,6 +150,11 @@ func (a *App) servePreviewAsset(w http.ResponseWriter, r *http.Request, asset Pr
 	}
 	w.Header().Set("Content-Type", contentType)
 	w.Header().Set("X-Content-Type-Options", "nosniff")
+	// Previews include SVG type icons, and image/svg+xml can carry script when
+	// rendered as a document. The assets are server-generated, but if a preview
+	// URL is ever opened top-level (or the asset store is ever compromised),
+	// this CSP keeps it inert: no scripts, no subresources, sandboxed.
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox")
 	w.Header().Set("Content-Length", strconv.FormatInt(stat.Size(), 10))
 	w.Header().Set("Content-Disposition", mime.FormatMediaType("inline", map[string]string{"filename": name}))
 	w.Header().Set("Cache-Control", "private, max-age=3600")
