@@ -9,7 +9,7 @@ services:
     ports:
       - '${HOLDFAST_PORT:-8080}:8080'
     volumes:
-      - holdfast-data:/data
+      - ${HOLDFAST_DATA_PATH:-holdfast-data}:/data
     environment:
       HOLDFAST_DATA_DIR: /data
       HOLDFAST_PUBLIC_BASE_URL: ${HOLDFAST_PUBLIC_BASE_URL:-http://localhost:8080}

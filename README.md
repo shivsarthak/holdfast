@@ -75,8 +75,12 @@ curl -L https://github.com/shivsarthak/holdfast/releases/latest/download/.env.ex
 docker compose up -d
 ```
 
-Open <http://localhost:8080> and create the admin account. The named volume persists
-the database, files, trash, and preview cache across container replacements.
+Open <http://localhost:8080>. On the first boot, Holdfast detects that no Admin exists
+and redirects you to the one-time setup screen. Create the initial Admin User there;
+this account can create and manage all other Users. As soon as the Admin is created,
+bootstrap closes and cannot be used to create another Admin. Subsequent visits show the
+normal login screen. The named volume persists the database, Files, Trash, and Preview
+cache across container replacements.
 
 To update later:
 
@@ -91,6 +95,54 @@ HTTPS address users open:
 ```dotenv
 HOLDFAST_PUBLIC_BASE_URL=https://files.example.com
 ```
+
+By default, Compose keeps all persistent state in the managed `holdfast-data` volume.
+To store it directly in a host directory, create the directory, assign it to the
+unprivileged container user, and set `HOLDFAST_DATA_PATH` in `.env`:
+
+```sh
+sudo mkdir -p /srv/holdfast/data
+sudo chown 10001:10001 /srv/holdfast/data
+```
+
+The container deliberately runs as an unprivileged User with UID/GID `10001`, rather
+than as `root`. A bind-mounted host directory keeps its host permissions, so UID
+`10001` must be able to create the SQLite database and write Files, Trash, Uploads, and
+Previews. Without suitable access, Holdfast may fail with `permission denied` or
+`unable to open database file`. Avoid `chmod 777`; ownership or a narrowly scoped ACL
+is safer.
+
+```dotenv
+HOLDFAST_DATA_PATH=/srv/holdfast/data
+```
+
+The database, Files, Trash, Upload state, and Preview cache will then be visible under
+`/srv/holdfast/data`. See the [deployment guide](docs/deployment.md#storing-data-on-the-host-filesystem)
+before converting an existing named-volume installation.
+
+For a compact homelab installation, keep the data beside `compose.yaml` and `.env`:
+
+```text
+holdfast/
+├── compose.yaml
+├── .env
+└── data/
+```
+
+From inside the `holdfast` directory:
+
+```sh
+mkdir data
+sudo chown 10001:10001 data
+```
+
+Then set the relative path in `.env`:
+
+```dotenv
+HOLDFAST_DATA_PATH=./data
+```
+
+Compose resolves `./data` relative to the directory containing `compose.yaml`.
 
 ### Single binary
 

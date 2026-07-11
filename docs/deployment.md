@@ -45,6 +45,115 @@ The Compose file pulls the published image, persists state in a named volume, re
 on failure, and checks `/healthz`. Edit `.env` to set the public URL and optionally pin
 `HOLDFAST_VERSION` to an immutable release such as `v1.2.0`.
 
+### First boot and Admin setup
+
+Open the configured Holdfast URL after the container becomes healthy. A fresh data
+directory contains no Users, so Holdfast automatically redirects the first visitor to
+the one-time setup screen. Create the initial Admin User and store its credentials in a
+password manager. This Admin can create and manage regular Users from the web UI.
+
+Bootstrap closes immediately after the first Admin is created. It cannot be reopened
+through the UI to create another Admin, and subsequent unauthenticated visits go to the
+normal login screen. If an existing data directory skips setup, it already contains an
+Admin; do not delete the database to regain access, because the database is authoritative
+for the entire File tree.
+
+### Storing data on the host filesystem
+
+Compose uses the managed `holdfast-data` volume by default. To make the database and
+stored Files directly visible on the host, set an absolute bind-mount path in `.env`:
+
+```dotenv
+HOLDFAST_DATA_PATH=/srv/holdfast/data
+```
+
+Create it before starting Holdfast. The image runs as the unprivileged UID/GID `10001`,
+so that identity must be able to write the directory:
+
+```sh
+sudo mkdir -p /srv/holdfast/data
+sudo chown 10001:10001 /srv/holdfast/data
+sudo chmod 750 /srv/holdfast/data
+docker compose up -d
+```
+
+UID/GID `10001` is the fixed numeric identity of the `holdfast` User inside the image.
+Running as a non-root User limits the damage if the application or a media Preview tool
+is compromised. Docker bind mounts preserve host ownership and permissions; Docker does
+not automatically grant the container User access to a host-created directory. Without
+write access, startup can fail with `permission denied` or `unable to open database
+file`, and Upload or Preview operations can fail later.
+
+Making UID `10001` the owner is the simplest option. A narrowly scoped filesystem ACL
+granting that UID read, write, and directory traversal access is also valid. Do not use
+`chmod 777`: it allows every local host User to alter the database and stored Files.
+
+With this configuration, `/srv/holdfast/data` contains `holdfast.db`, `files/`,
+`trash/`, `uploads/`, and `previews/`. Keep the database and file tree together when
+backing up or restoring the installation.
+
+To convert an existing named-volume installation, stop Holdfast and discover the exact
+Compose volume name first:
+
+```sh
+docker compose stop
+docker volume ls --filter name=holdfast
+```
+
+Create the destination as above, then copy from the volume. Replace
+`PROJECT_holdfast-data` with the exact name shown by Docker:
+
+```sh
+docker run --rm \
+  -v PROJECT_holdfast-data:/source:ro \
+  -v /srv/holdfast/data:/destination \
+  alpine sh -c 'cp -a /source/. /destination/'
+sudo chown -R 10001:10001 /srv/holdfast/data
+```
+
+Set `HOLDFAST_DATA_PATH`, start the service, and verify Users, Files, Folders, and Share
+Links before removing the old volume:
+
+```sh
+docker compose up -d
+docker compose logs -f holdfast
+```
+
+Do not run `docker compose down -v` during this migration; it deletes the managed
+volume.
+
+#### Keeping Compose and data together
+
+For a small homelab deployment, it is often convenient to keep the deployment files
+and persistent data under one directory:
+
+```text
+holdfast/
+├── compose.yaml
+├── .env
+└── data/
+```
+
+After downloading `compose.yaml` and `.env`, create the data directory from inside
+`holdfast/`:
+
+```sh
+mkdir data
+sudo chown 10001:10001 data
+sudo chmod 750 data
+```
+
+Set the bind mount to a relative path in `.env`:
+
+```dotenv
+HOLDFAST_DATA_PATH=./data
+```
+
+Compose resolves this path relative to the directory containing `compose.yaml`. Run
+`docker compose up -d` from that directory. Backing up or moving the installation then
+means handling the entire `holdfast/` directory together, while still keeping `.env`
+private because it may contain deployment-specific settings.
+
 For source development, clone the repository and layer the development override over
 the production definition:
 

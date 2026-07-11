@@ -20,7 +20,7 @@ async function ensureSignedIn(page: Page) {
 	// entry states before deciding what to do.
 	const setupHeading = page.getByText('Set up Holdfast');
 	const signInButton = page.getByRole('button', { name: 'Sign in' });
-	const appReady = page.locator('header').getByRole('button', { name: 'New folder' });
+	const appReady = page.getByTestId('page-actions').getByRole('button', { name: 'New folder' });
 	await expect(setupHeading.or(signInButton).or(appReady).first()).toBeVisible();
 
 	if (await setupHeading.isVisible()) {
@@ -41,7 +41,7 @@ async function ensureSignedIn(page: Page) {
 async function createFolder(page: Page, name: string) {
 	// An empty folder also shows a New-folder CTA in its empty state, so scope
 	// to the header button. Folder tiles render as buttons on the dashboard.
-	await page.locator('header').getByRole('button', { name: 'New folder' }).click();
+	await page.getByTestId('page-actions').getByRole('button', { name: 'New folder' }).click();
 	const dialog = page.getByRole('dialog');
 	await dialog.getByLabel('Name').fill(name);
 	await dialog.getByRole('button', { name: 'Create folder' }).click();
@@ -60,7 +60,7 @@ async function uploadFile(page: Page, name: string, contents: string) {
 	);
 	const dropZone = page.getByRole('region', { name: /Folder contents/ });
 	await dropZone.dispatchEvent('drop', { dataTransfer });
-	await expect(page.getByRole('link', { name: new RegExp(name) })).toBeVisible({
+	await expect(fileTile(page, name)).toBeVisible({
 		timeout: 15_000
 	});
 }
@@ -68,7 +68,7 @@ async function uploadFile(page: Page, name: string, contents: string) {
 /** Open the share dialog for an item via its actions kebab. */
 async function openShareDialog(page: Page, itemName: string) {
 	await page.getByRole('button', { name: `Actions for ${itemName}` }).click();
-	await page.getByRole('menuitem', { name: 'Share…' }).click();
+	await page.getByRole('menuitem', { name: 'Share link' }).click();
 	await expect(page.getByRole('heading', { name: `Share “${itemName}”` })).toBeVisible();
 }
 
@@ -89,6 +89,11 @@ async function createLinkAndGrabToken(page: Page, itemName: string, label?: stri
 async function anonymousPage(browser: Browser) {
 	const context = await browser.newContext();
 	return { context, page: await context.newPage() };
+}
+
+/** A file tile in the browser grid — a button whose accessible name is "Preview <name>". */
+function fileTile(page: Page, name: string) {
+	return page.getByRole('button', { name: `Preview ${name}` });
 }
 
 test('folder share: create → browse anonymously → download → revoke → unavailable', async ({
@@ -223,16 +228,16 @@ test('shared page lists every active link, flags trashed targets, and revokes', 
 	await page.keyboard.press('Escape');
 
 	// The file browser badges the shared file without a reload.
-	const fileCard = page.getByRole('link', { name: new RegExp(fileName) });
+	const fileCard = fileTile(page, fileName);
 	await expect(fileCard.getByText('Shared')).toBeVisible();
 
 	// The Shared page is reachable from the sidebar and lists the new link.
-	await page.getByRole('link', { name: 'Shared', exact: true }).click();
+	await page.getByRole('link', { name: 'Shared links', exact: true }).click();
 	await expect(page).toHaveURL(/\/shared$/);
 	const row = page.getByRole('row').filter({ hasText: fileName });
 	await expect(row).toBeVisible();
 	await expect(row.getByText(label)).toBeVisible();
-	await expect(page.getByText(/active link/)).toBeVisible();
+	await expect(page.getByText(/\d+ active/)).toBeVisible();
 
 	// The open-share-page action points at the public URL for this link.
 	const openHref = await row

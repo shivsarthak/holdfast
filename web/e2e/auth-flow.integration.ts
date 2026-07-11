@@ -21,9 +21,12 @@ test('bootstrap → login → logout', async ({ page }) => {
 	await page.getByLabel('Confirm password').fill(PASSWORD);
 	await page.getByRole('button', { name: 'Create admin account' }).click();
 
-	// Bootstrap signs the new Admin in and routes into the app shell.
+	// Bootstrap signs the new Admin in and routes into the app shell. The
+	// page-header actions row (New folder etc.) only renders for signed-in users.
 	await expect(page).toHaveURL(/\/$/);
-	await expect(page.locator('header').getByRole('button', { name: 'New folder' })).toBeVisible();
+	await expect(
+		page.getByTestId('page-actions').getByRole('button', { name: 'New folder' })
+	).toBeVisible();
 
 	// Bootstrap has disappeared: with an Admin now present, /setup bounces to login.
 	await page.goto('/setup');
@@ -34,7 +37,9 @@ test('bootstrap → login → logout', async ({ page }) => {
 	await page.getByLabel('Password').fill(PASSWORD);
 	await page.getByRole('button', { name: 'Sign in' }).click();
 	await expect(page).toHaveURL(/\/$/);
-	await expect(page.locator('header').getByRole('button', { name: 'New folder' })).toBeVisible();
+	await expect(
+		page.getByTestId('page-actions').getByRole('button', { name: 'New folder' })
+	).toBeVisible();
 
 	// Log out from the account menu — back to login, authenticated UI cleared.
 	await page.getByRole('button', { name: 'Account menu' }).click();
@@ -138,8 +143,10 @@ test('create a folder, then browse in and back out via breadcrumbs', async ({ pa
 
 	// The browser opens at the Admin's root with the create affordance ready.
 	// An empty folder also shows a New-folder CTA in its empty state, so scope
-	// to the header's button to stay unambiguous.
-	const newFolderButton = page.locator('header').getByRole('button', { name: 'New folder' });
+	// to the page-header actions row to stay unambiguous.
+	const newFolderButton = page
+		.getByTestId('page-actions')
+		.getByRole('button', { name: 'New folder' });
 	await expect(newFolderButton).toBeEnabled();
 
 	const folderName = `qa-folder-${Date.now()}`;
@@ -158,11 +165,12 @@ test('create a folder, then browse in and back out via breadcrumbs', async ({ pa
 	await expect(page).toHaveURL(/\?folder=/);
 	await expect(page.getByText('This folder is empty')).toBeVisible();
 
-	// The breadcrumb (in the header) carries the current folder and a link back to
-	// the root; the sidebar also has a "Files" link, so scope to the header.
-	const breadcrumb = page.locator('header');
+	// The breadcrumb carries the current folder and a "Home" link back to the
+	// root; the sidebar and topbar logo also link Home, so scope to the
+	// breadcrumb landmark.
+	const breadcrumb = page.getByRole('navigation', { name: 'Breadcrumb' });
 	await expect(breadcrumb.getByText(folderName)).toBeVisible();
-	await breadcrumb.getByRole('link', { name: 'Files' }).click();
+	await breadcrumb.getByRole('link', { name: 'Home' }).click();
 	await expect(page).toHaveURL(/\/$/);
 	await expect(page.getByRole('button', { name: folderName, exact: true })).toBeVisible();
 });

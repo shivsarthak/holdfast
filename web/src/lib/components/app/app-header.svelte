@@ -121,7 +121,7 @@
 		{/each}
 	</nav>
 	{#if actions}
-		<div class="flex shrink-0 items-center gap-2">
+		<div data-testid="page-actions" class="flex shrink-0 items-center gap-2">
 			{@render actions()}
 		</div>
 	{/if}

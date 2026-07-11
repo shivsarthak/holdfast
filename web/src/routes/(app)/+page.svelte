@@ -1140,6 +1140,7 @@
      visible actions. Escape (existing handler) or ✕ clears the selection. -->
 {#if selectionCount > 1 || (isMobile.current && selectionCount === 1 && !detailsRequested)}
 	<div
+		data-testid="bulk-actions"
 		class="bg-card animate-in fade-in slide-in-from-bottom-2 fixed bottom-20 left-1/2 z-30 flex -translate-x-1/2 items-center gap-2 rounded-[13px] border p-1.5 pl-3.5 shadow-lg duration-150 motion-reduce:animate-none md:bottom-6"
 	>
 		<p

@@ -19,7 +19,7 @@ async function ensureSignedIn(page: Page) {
 	// entry states before deciding what to do.
 	const setupHeading = page.getByText('Set up Holdfast');
 	const signInButton = page.getByRole('button', { name: 'Sign in' });
-	const appReady = page.locator('header').getByRole('button', { name: 'New folder' });
+	const appReady = page.getByTestId('page-actions').getByRole('button', { name: 'New folder' });
 	await expect(setupHeading.or(signInButton).or(appReady).first()).toBeVisible();
 
 	if (await setupHeading.isVisible()) {
@@ -52,10 +52,15 @@ async function uploadFiles(page: Page, names: string[]) {
 	await dropZone.dispatchEvent('drop', { dataTransfer });
 
 	for (const name of names) {
-		await expect(page.getByRole('link', { name: new RegExp(name) })).toBeVisible({
+		await expect(fileTile(page, name)).toBeVisible({
 			timeout: 15_000
 		});
 	}
+}
+
+/** A file tile in the browser grid — a button whose accessible name is "Preview <name>". */
+function fileTile(page: Page, name: string) {
+	return page.getByRole('button', { name: `Preview ${name}` });
 }
 
 test('rename, move, copy, and a bulk multi-select action', async ({ page }) => {
@@ -68,7 +73,7 @@ test('rename, move, copy, and a bulk multi-select action', async ({ page }) => {
 	const archive = `Archive ${stamp}`;
 
 	// ── Setup: a destination folder and two files ──────────────────────────
-	await page.locator('header').getByRole('button', { name: 'New folder' }).click();
+	await page.getByTestId('page-actions').getByRole('button', { name: 'New folder' }).click();
 	await page.getByRole('textbox', { name: 'Name' }).fill(archive);
 	await page.getByRole('button', { name: 'Create folder' }).click();
 	await expect(page.getByText(`Folder “${archive}” created.`)).toBeVisible();
@@ -76,74 +81,71 @@ test('rename, move, copy, and a bulk multi-select action', async ({ page }) => {
 	await uploadFiles(page, [fileA, fileB]);
 
 	// ── Rename (dialog, persisted) ─────────────────────────────────────────
-	await page.getByRole('link', { name: new RegExp(fileA) }).hover();
+	await fileTile(page, fileA).hover();
 	await page.getByRole('button', { name: `Actions for ${fileA}` }).click();
 	await page.getByRole('menuitem', { name: 'Rename' }).click();
 	await page.getByRole('textbox', { name: 'Name' }).fill(renamedA);
 	await page.getByRole('button', { name: 'Rename' }).click();
 	await expect(page.getByText(`Renamed to “${renamedA}”.`)).toBeVisible();
-	await expect(page.getByRole('link', { name: new RegExp(renamedA) })).toBeVisible();
+	await expect(fileTile(page, renamedA)).toBeVisible();
 
 	// The rename survives a full reload (it persisted server-side).
 	await page.reload();
-	await expect(page.getByRole('link', { name: new RegExp(renamedA) })).toBeVisible();
-	await expect(page.getByRole('link', { name: new RegExp(fileA) })).toBeHidden();
+	await expect(fileTile(page, renamedA)).toBeVisible();
+	await expect(fileTile(page, fileA)).toBeHidden();
 
 	// ── Copy: Duplicate, with the auto-renamed collision surfaced ──────────
 	const duplicated = `beta-${stamp} (1).txt`;
-	await page
-		.getByRole('link', { name: new RegExp(fileB) })
-		.first()
-		.hover();
+	await fileTile(page, fileB).hover();
 	await page.getByRole('button', { name: `Actions for ${fileB}` }).click();
 	await page.getByRole('menuitem', { name: 'Duplicate' }).click();
 	// The copy collides with the original's name, so the server renames it and
 	// the toast says exactly what the duplicate is now called.
 	await expect(page.getByText(`Duplicated as “${duplicated}”.`)).toBeVisible();
-	await expect(page.getByRole('link', { name: new RegExp(`beta-${stamp} \\(1\\)`) })).toBeVisible();
+	await expect(fileTile(page, duplicated)).toBeVisible();
 
 	// ── Move: single file into the folder via the picker dialog ────────────
-	await page.getByRole('link', { name: new RegExp(renamedA) }).hover();
+	await fileTile(page, renamedA).hover();
 	await page.getByRole('button', { name: `Actions for ${renamedA}` }).click();
 	await page.getByRole('menuitem', { name: 'Move to…' }).click();
 	// Drill into the destination, then commit.
 	await page.getByRole('dialog').getByRole('button', { name: archive }).click();
 	await page.getByRole('button', { name: 'Move here' }).click();
 	await expect(page.getByText(`Moved “${renamedA}” to “${archive}”.`)).toBeVisible();
-	await expect(page.getByRole('link', { name: new RegExp(renamedA) })).toBeHidden();
+	await expect(fileTile(page, renamedA)).toBeHidden();
 
 	// The file really is in the destination folder.
 	await page.getByRole('button', { name: archive, exact: true }).click();
-	await expect(page.getByRole('link', { name: new RegExp(renamedA) })).toBeVisible();
+	await expect(fileTile(page, renamedA)).toBeVisible();
 	await page.goBack();
 
 	// ── Multi-select: bulk move both beta files into the folder ────────────
 	await page.getByRole('checkbox', { name: `Select ${fileB}` }).click();
 	await page.getByRole('checkbox', { name: `Select ${duplicated}` }).click();
-	await expect(page.getByText('2 selected')).toBeVisible();
+	await expect(page.getByTestId('bulk-actions').getByText('2 selected')).toBeVisible();
 
-	await page.locator('header').getByRole('button', { name: 'Move' }).click();
+	await page.getByTestId('bulk-actions').getByRole('button', { name: 'Move' }).click();
 	await page.getByRole('dialog').getByRole('button', { name: archive }).click();
 	await page.getByRole('button', { name: 'Move here' }).click();
 	await expect(page.getByText(`Moved 2 items to “${archive}”.`)).toBeVisible();
 
 	// Selection mode ended and the files left this folder.
-	await expect(page.getByText('2 selected')).toBeHidden();
-	await expect(page.getByRole('link', { name: new RegExp(fileB) })).toBeHidden();
+	await expect(page.getByTestId('bulk-actions').getByText('2 selected')).toBeHidden();
+	await expect(fileTile(page, fileB)).toBeHidden();
 
 	// ── Multi-select: bulk delete (to Trash) from inside the folder ────────
 	await page.getByRole('button', { name: archive, exact: true }).click();
-	await expect(page.getByRole('link', { name: new RegExp(fileB) })).toBeVisible();
+	await expect(fileTile(page, fileB)).toBeVisible();
 
 	await page.getByRole('checkbox', { name: `Select ${fileB}` }).click();
 	await page.getByRole('checkbox', { name: `Select ${duplicated}` }).click();
-	await expect(page.getByText('2 selected')).toBeVisible();
-	await page.locator('header').getByRole('button', { name: 'Trash' }).click();
+	await expect(page.getByTestId('bulk-actions').getByText('2 selected')).toBeVisible();
+	await page.getByTestId('bulk-actions').getByRole('button', { name: 'Trash' }).click();
 	await expect(page.getByText('Moved 2 items to Trash.')).toBeVisible();
-	await expect(page.getByRole('link', { name: new RegExp(fileB) })).toBeHidden();
+	await expect(fileTile(page, fileB)).toBeHidden();
 
 	// Undo restores them — delete is calm, not scary.
 	await page.getByRole('button', { name: 'Undo' }).click();
-	await expect(page.getByRole('link', { name: new RegExp(fileB) })).toBeVisible();
-	await expect(page.getByRole('link', { name: new RegExp(`beta-${stamp} \\(1\\)`) })).toBeVisible();
+	await expect(fileTile(page, fileB)).toBeVisible();
+	await expect(fileTile(page, duplicated)).toBeVisible();
 });

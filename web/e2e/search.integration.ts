@@ -19,7 +19,7 @@ async function ensureSignedIn(page: Page) {
 	// entry states before deciding what to do.
 	const setupHeading = page.getByText('Set up Holdfast');
 	const signInButton = page.getByRole('button', { name: 'Sign in' });
-	const appReady = page.locator('header').getByRole('button', { name: 'New folder' });
+	const appReady = page.getByTestId('page-actions').getByRole('button', { name: 'New folder' });
 	await expect(setupHeading.or(signInButton).or(appReady).first()).toBeVisible();
 
 	if (await setupHeading.isVisible()) {
@@ -52,7 +52,7 @@ async function uploadFiles(page: Page, names: string[]) {
 	await dropZone.dispatchEvent('drop', { dataTransfer });
 
 	for (const name of names) {
-		await expect(page.getByRole('link', { name: new RegExp(name) })).toBeVisible({
+		await expect(fileTile(page, name)).toBeVisible({
 			timeout: 15_000
 		});
 	}
@@ -66,6 +66,11 @@ async function openSearch(page: Page) {
 	await expect(page.getByPlaceholder('Search files and folders…')).toBeVisible();
 }
 
+/** A file tile in the browser grid — a button whose accessible name is "Preview <name>". */
+function fileTile(page: Page, name: string) {
+	return page.getByRole('button', { name: `Preview ${name}` });
+}
+
 test('search finds folders and files and opens them', async ({ page }) => {
 	await ensureSignedIn(page);
 
@@ -77,7 +82,7 @@ test('search finds folders and files and opens them', async ({ page }) => {
 
 	// A folder with one file inside it, then back to the root, so both result
 	// kinds have somewhere real to navigate to.
-	await page.locator('header').getByRole('button', { name: 'New folder' }).click();
+	await page.getByTestId('page-actions').getByRole('button', { name: 'New folder' }).click();
 	await page.getByRole('textbox', { name: 'Name' }).fill(folderName);
 	await page.getByRole('button', { name: 'Create folder' }).click();
 	await expect(page.getByText(`Folder “${folderName}” created.`)).toBeVisible();
@@ -85,7 +90,10 @@ test('search finds folders and files and opens them', async ({ page }) => {
 	await page.getByRole('button', { name: folderName, exact: true }).click();
 	await expect(page).toHaveURL(/folder=/);
 	await uploadFiles(page, [fileName]);
-	await page.locator('header').getByRole('link', { name: 'Files', exact: true }).click();
+	await page
+		.getByRole('navigation', { name: 'Breadcrumb' })
+		.getByRole('link', { name: 'Home' })
+		.click();
 	await expect(page).toHaveURL(/\/$/);
 
 	// ── Folder result opens the folder ───────────────────────────────────────
@@ -93,17 +101,24 @@ test('search finds folders and files and opens them', async ({ page }) => {
 	await page.getByPlaceholder('Search files and folders…').fill(`Quarterly Reports ${stamp}`);
 	await page.getByRole('option', { name: new RegExp(folderName) }).click();
 	await expect(page).toHaveURL(/folder=/);
-	await expect(page.locator('header').getByText(folderName)).toBeVisible();
+	await expect(
+		page.getByRole('navigation', { name: 'Breadcrumb' }).getByText(folderName)
+	).toBeVisible();
 
 	// ── File result reveals its containing folder ────────────────────────────
-	await page.locator('header').getByRole('link', { name: 'Files', exact: true }).click();
+	await page
+		.getByRole('navigation', { name: 'Breadcrumb' })
+		.getByRole('link', { name: 'Home' })
+		.click();
 	await expect(page).toHaveURL(/\/$/);
 	await openSearch(page);
 	await page.getByPlaceholder('Search files and folders…').fill(fileName);
 	await page.getByRole('option', { name: new RegExp(fileName) }).click();
 	await expect(page).toHaveURL(/folder=/);
-	await expect(page.locator('header').getByText(folderName)).toBeVisible();
-	await expect(page.getByRole('link', { name: new RegExp(fileName) })).toBeVisible();
+	await expect(
+		page.getByRole('navigation', { name: 'Breadcrumb' }).getByText(folderName)
+	).toBeVisible();
+	await expect(fileTile(page, fileName)).toBeVisible();
 });
 
 test('search shows a designed empty state for no matches', async ({ page }) => {
@@ -126,7 +141,7 @@ test('keyboard shortcut opens search and storage usage is shown', async ({ page 
 	await expect(page.getByPlaceholder('Search files and folders…')).toBeVisible();
 	await page.keyboard.press('Escape');
 
-	// Storage usage is informational only — a value, no quota messaging.
-	await expect(page.getByText('Storage used')).toBeVisible();
-	await expect(page.getByText(/\d+(\.\d+)?\s(B|KB|MB|GB)/).first()).toBeVisible();
+	// Storage usage is informational only — the sidebar shows "<size> used",
+	// a value with no quota messaging.
+	await expect(page.getByText(/\d+(\.\d+)?\s(B|KB|MB|GB) used/).first()).toBeVisible();
 });

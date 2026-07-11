@@ -31,7 +31,7 @@ async function ensureSignedIn(page: Page) {
 	// after goto() races the router.
 	const setupHeading = page.getByText('Set up Holdfast');
 	const signInButton = page.getByRole('button', { name: 'Sign in' });
-	const appReady = page.locator('header').getByRole('button', { name: 'New folder' });
+	const appReady = page.getByTestId('page-actions').getByRole('button', { name: 'New folder' });
 	await expect(setupHeading.or(signInButton).or(appReady).first()).toBeVisible();
 
 	if (await setupHeading.isVisible()) {
@@ -49,6 +49,11 @@ async function ensureSignedIn(page: Page) {
 	// Land in the app shell before the test drives the file browser.
 	await expect(page).toHaveURL(/\/$/);
 	await expect(appReady).toBeVisible();
+}
+
+/** A file tile in the browser grid — a button whose accessible name is "Preview <name>". */
+function fileTile(page: Page, name: string) {
+	return page.getByRole('button', { name: `Preview ${name}` });
 }
 
 test('drag-drop upload with a pause + resume, then download', async ({ page }) => {
@@ -114,7 +119,7 @@ test('drag-drop upload with a pause + resume, then download', async ({ page }) =
 	await expect(page.getByText(/1 file uploaded/)).toBeVisible({ timeout: 15_000 });
 
 	// The file appeared in the grid without a full reload.
-	await expect(page.getByRole('link', { name: new RegExp(fileName) })).toBeVisible();
+	await expect(fileTile(page, fileName)).toBeVisible();
 
 	// Resolve its id from the listing and download it through the API the UI uses.
 	const sessionRes = await page.request.get('/api/session');

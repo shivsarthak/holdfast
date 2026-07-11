@@ -99,6 +99,7 @@
 						variant="ghost"
 						size="sm"
 						class="border-input bg-card text-destructive hover:text-destructive h-8 gap-2 rounded-lg border font-medium"
+						data-testid="empty-trash"
 						{...props}
 					>
 						<Trash2Icon data-icon="inline-start" />
