@@ -12,9 +12,14 @@ export function resolveShareLink(
 	return request(`/api/share-links/${encodeURIComponent(token)}`);
 }
 
-export function listSharedFolder(token: string, folderId: string): Promise<SharedFolderResponse> {
+export function listSharedFolder(
+	token: string,
+	folderId: string,
+	fileCursor?: string
+): Promise<SharedFolderResponse> {
+	const cursor = fileCursor ? `?file_cursor=${encodeURIComponent(fileCursor)}` : '';
 	return request(
-		`/api/share-links/${encodeURIComponent(token)}/folders/${encodeURIComponent(folderId)}`
+		`/api/share-links/${encodeURIComponent(token)}/folders/${encodeURIComponent(folderId)}${cursor}`
 	);
 }
 

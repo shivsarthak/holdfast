@@ -47,10 +47,16 @@
 		load(token, folderParam);
 	});
 
+	// Bumped on every load; file pages still streaming in for a previous
+	// folder see the mismatch and stop.
+	let loadSequence = 0;
+
 	async function load(currentToken: string, folderId: string | null) {
 		view = { kind: 'loading' };
+		const seq = ++loadSequence;
 		try {
 			const resolved = await api.resolveShareLink(currentToken);
+			if (seq !== loadSequence) return;
 			if ('file' in resolved) {
 				view = { kind: 'file', file: resolved.file, downloadUrl: resolved.download_url };
 				return;
@@ -60,8 +66,28 @@
 				folderId && folderId !== root.id
 					? await api.listSharedFolder(currentToken, folderId)
 					: resolved;
+			if (seq !== loadSequence) return;
 			view = { kind: 'folder', root, contents };
+			// Folders larger than one server page stream the rest of their
+			// files in the background, appending as pages arrive.
+			await api.forEachRemainingFilePage(
+				contents,
+				(cursor) => api.listSharedFolder(currentToken, contents.folder.id, cursor),
+				(filePage) => {
+					if (seq !== loadSequence || view.kind !== 'folder') return false;
+					view = {
+						...view,
+						contents: {
+							...view.contents,
+							files: [...view.contents.files, ...filePage.files],
+							next_file_cursor: filePage.next_file_cursor
+						}
+					};
+					return true;
+				}
+			);
 		} catch (error) {
+			if (seq !== loadSequence) return;
 			if (error instanceof ApiError && error.status === 410) view = { kind: 'unavailable' };
 			else if (error instanceof ApiError && error.status === 404) view = { kind: 'not-found' };
 			else
@@ -96,6 +122,38 @@
 			: []
 	);
 	const itemCount = $derived(sortedFolders.length + sortedFiles.length);
+
+	// Windowed rendering, as on the dashboard: the full listing is in memory,
+	// but only a window of rows is mounted — a sentinel below the table
+	// extends it before the visitor reaches the bottom.
+	const RENDER_CHUNK = 200;
+	let renderLimit = $state(RENDER_CHUNK);
+	const visibleFiles = $derived(sortedFiles.slice(0, renderLimit));
+	const hasUnrenderedFiles = $derived(sortedFiles.length > renderLimit);
+
+	// Reset the window when navigating between shared folders.
+	$effect(() => {
+		void token;
+		void folderParam;
+		renderLimit = RENDER_CHUNK;
+	});
+
+	let renderSentinel = $state<HTMLElement | null>(null);
+	$effect(() => {
+		// Re-run after every extension: observe() reports the initial state, so
+		// a sentinel still inside the margin keeps extending instead of stalling.
+		void renderLimit;
+		const sentinel = renderSentinel;
+		if (!sentinel) return;
+		const observer = new IntersectionObserver(
+			(entries) => {
+				if (entries.some((entry) => entry.isIntersecting)) renderLimit += RENDER_CHUNK;
+			},
+			{ rootMargin: '200% 0px' }
+		);
+		observer.observe(sentinel);
+		return () => observer.disconnect();
+	});
 </script>
 
 <svelte:head><title>{title}</title></svelte:head>
@@ -265,7 +323,7 @@
 										<Table.Cell class="text-right"></Table.Cell>
 									</Table.Row>
 								{/each}
-								{#each sortedFiles as file (file.id)}
+								{#each visibleFiles as file (file.id)}
 									{@const kind = fileKind(file.content_type)}
 									{@const Icon = kind.icon}
 									{@const downloadHref = api.sharedFileDownloadUrl(token, file.id)}
@@ -312,6 +370,9 @@
 							</Table.Body>
 						</Table.Root>
 					</div>
+					{#if hasUnrenderedFiles}
+						<div bind:this={renderSentinel} class="h-px" aria-hidden="true"></div>
+					{/if}
 				{/if}
 			</div>
 		{:else if view.kind === 'unavailable'}

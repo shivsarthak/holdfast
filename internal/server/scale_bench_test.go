@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -132,6 +133,28 @@ func (env *benchEnv) get(b *testing.B, path string) {
 	b.ReportMetric(float64(n), "resp-bytes")
 }
 
+func (env *benchEnv) getListing(b *testing.B, path string) paginatedListing {
+	b.Helper()
+	req, err := http.NewRequest(http.MethodGet, env.h.URL(path), nil)
+	if err != nil {
+		b.Fatalf("build request: %v", err)
+	}
+	req.AddCookie(env.cookie)
+	resp, err := env.h.Client().Do(req)
+	if err != nil {
+		b.Fatalf("GET %s: %v", path, err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		b.Fatalf("GET %s status = %d, want %d", path, resp.StatusCode, http.StatusOK)
+	}
+	var listing paginatedListing
+	if err := json.NewDecoder(resp.Body).Decode(&listing); err != nil {
+		b.Fatalf("decode %s: %v", path, err)
+	}
+	return listing
+}
+
 // BenchmarkScaleListFixedFolder lists a 200-file folder while the total
 // number of files in the database grows. This is the README claim: per-folder
 // listing should stay flat regardless of how much else the instance holds.
@@ -149,9 +172,11 @@ func BenchmarkScaleListFixedFolder(b *testing.B) {
 	}
 }
 
-// BenchmarkScaleListHugeFolder lists a single folder that itself contains
-// every file. There is no pagination, so this measures the worst case the
-// claim has to survive: one giant unorganized folder.
+// BenchmarkScaleListHugeFolder fetches the first page of a single folder that
+// itself contains every file. The server windows files to one page
+// (maxFilePageSize), so this should stay O(page) — flat time and response
+// size — as the folder grows past one page. This is the
+// giant-unorganized-folder worst case.
 func BenchmarkScaleListHugeFolder(b *testing.B) {
 	for _, count := range []int{1_000, 10_000, 100_000} {
 		b.Run(fmt.Sprintf("files=%d", count), func(b *testing.B) {
@@ -163,6 +188,37 @@ func BenchmarkScaleListHugeFolder(b *testing.B) {
 			}
 		})
 	}
+}
+
+// BenchmarkScaleListHugeFolderLastPage fetches the deepest page of the same
+// giant folder. Keyset pagination makes any page one index walk, so this
+// should match the first page's cost rather than growing with page depth.
+func BenchmarkScaleListHugeFolderLastPage(b *testing.B) {
+	for _, count := range []int{10_000, 100_000} {
+		b.Run(fmt.Sprintf("files=%d", count), func(b *testing.B) {
+			env := newBenchEnv(b)
+			target := env.seedFolder(b, "huge", count)
+			cursor := ""
+			for {
+				next := env.getListing(b, "/api/folders/"+target+cursorQuery(cursor)).NextFileCursor
+				if next == "" {
+					break
+				}
+				cursor = next
+			}
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				env.get(b, "/api/folders/"+target+cursorQuery(cursor))
+			}
+		})
+	}
+}
+
+func cursorQuery(cursor string) string {
+	if cursor == "" {
+		return ""
+	}
+	return "?file_cursor=" + url.QueryEscape(cursor)
 }
 
 // BenchmarkScaleSearch searches for a term matching exactly one file while

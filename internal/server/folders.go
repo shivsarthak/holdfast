@@ -25,6 +25,10 @@ type folderContentsResponse struct {
 	// folder are reachable through its link but aren't flagged themselves.
 	SharedFolderIDs []string `json:"shared_folder_ids"`
 	SharedFileIDs   []string `json:"shared_file_ids"`
+	// Set when the folder holds more files than one page: pass it back as
+	// ?file_cursor= to fetch the following files. Folders, ancestors, and
+	// share ids are complete on every page; only files are windowed.
+	NextFileCursor string `json:"next_file_cursor,omitempty"`
 }
 
 type listedFile struct {
@@ -54,6 +58,12 @@ func (a *App) handleGetFolder(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	cursor, pageLimit, err := filePageParams(r)
+	if err != nil {
+		respondError(w, http.StatusBadRequest, "invalid file cursor")
+		return
+	}
+
 	found, err := a.readOwnedFolder(r.Context(), a.db, currentUser.ID, folderID)
 	if err == sql.ErrNoRows {
 		respondError(w, http.StatusNotFound, "folder not found")
@@ -64,20 +74,33 @@ func (a *App) handleGetFolder(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	childFolders, err := a.listChildFolders(r.Context(), currentUser.ID, folderID)
+	filePage, nextFileCursor, err := a.listFilesPage(r.Context(), a.db, currentUser.ID, folderID, cursor, pageLimit)
 	if err != nil {
 		respondError(w, http.StatusInternalServerError, "list folder")
 		return
 	}
-	childFiles, err := a.listChildFiles(r.Context(), currentUser.ID, folderID)
-	if err != nil {
-		respondError(w, http.StatusInternalServerError, "list folder")
-		return
+	childFiles := make([]listedFile, 0, len(filePage))
+	for _, file := range filePage {
+		childFiles = append(childFiles, listedFileFromRecord(file))
 	}
-	ancestors, err := a.folderAncestors(r.Context(), currentUser.ID, folderID)
-	if err != nil {
-		respondError(w, http.StatusInternalServerError, "list folder")
-		return
+
+	// Cursor pages carry only the files window (and its share marks): the
+	// client already has the folder envelope from the first page, and
+	// repeating child folders and ancestors on every page of a huge folder
+	// would swell exactly the responses pagination exists to keep small.
+	childFolders := []folder{}
+	ancestors := []folder{}
+	if cursor == nil {
+		childFolders, err = a.listChildFolders(r.Context(), currentUser.ID, folderID)
+		if err != nil {
+			respondError(w, http.StatusInternalServerError, "list folder")
+			return
+		}
+		ancestors, err = a.folderAncestors(r.Context(), currentUser.ID, folderID)
+		if err != nil {
+			respondError(w, http.StatusInternalServerError, "list folder")
+			return
+		}
 	}
 
 	sharedFileIDs, sharedFolderIDs, err := a.activeShareTargets(r.Context(), currentUser.ID)
@@ -105,6 +128,7 @@ func (a *App) handleGetFolder(w http.ResponseWriter, r *http.Request) {
 		Ancestors:       ancestors,
 		SharedFolderIDs: sharedFolders,
 		SharedFileIDs:   sharedFiles,
+		NextFileCursor:  nextFileCursor,
 	})
 }
 
