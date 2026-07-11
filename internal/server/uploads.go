@@ -539,32 +539,6 @@ FROM (
 	return true, nil
 }
 
-func (a *App) listChildFiles(ctx context.Context, userID, folderID string) ([]listedFile, error) {
-	rows, err := a.db.QueryContext(ctx, `
-SELECT id, folder_id, name, size_bytes, content_type, created_at, updated_at
-FROM files
-WHERE user_id = ? AND folder_id = ? AND deleted_at IS NULL
-ORDER BY lower(name), name`,
-		userID, folderID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	files := []listedFile{}
-	for rows.Next() {
-		var file listedFile
-		if err := rows.Scan(&file.ID, &file.FolderID, &file.Name, &file.SizeBytes, &file.ContentType, &file.CreatedAt, &file.UpdatedAt); err != nil {
-			return nil, err
-		}
-		files = append(files, file)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return files, nil
-}
-
 func (a *App) readOwnedFile(ctx context.Context, reader folderReader, userID, fileID string) (fileRecord, error) {
 	var file fileRecord
 	err := reader.QueryRowContext(ctx, `

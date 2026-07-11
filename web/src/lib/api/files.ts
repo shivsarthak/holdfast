@@ -4,8 +4,28 @@ import type { FolderContents, OperationItems, OwnedShareLink, ShareLink } from '
 // Folder + file operations. The file tree is keyed by folder id; a user's root
 // folder id comes from the session bootstrap / login response.
 
-export function getFolder(id: string): Promise<FolderContents> {
-	return request(`/api/folders/${encodeURIComponent(id)}`);
+export function getFolder(id: string, fileCursor?: string): Promise<FolderContents> {
+	const cursor = fileCursor ? `?file_cursor=${encodeURIComponent(fileCursor)}` : '';
+	return request(`/api/folders/${encodeURIComponent(id)}${cursor}`);
+}
+
+/**
+ * Follow next_file_cursor until a folder's files are complete, feeding each
+ * further page to `onPage` as it arrives. Small folders arrive whole in the
+ * first response, so this resolves immediately for them; large ones stream in
+ * page by page. `onPage` merges the page in and returns false to stop early
+ * (e.g. the caller navigated away mid-stream).
+ */
+export async function forEachRemainingFilePage<T extends { next_file_cursor?: string }>(
+	first: T,
+	fetchPage: (cursor: string) => Promise<T>,
+	onPage: (page: T) => boolean
+): Promise<void> {
+	let page = first;
+	while (page.next_file_cursor) {
+		page = await fetchPage(page.next_file_cursor);
+		if (!onPage(page)) return;
+	}
 }
 
 export function createFolder(

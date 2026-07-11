@@ -52,6 +52,12 @@ export interface FolderContents {
 	/** Listed children with at least one active Share Link (direct shares only). */
 	shared_folder_ids: string[];
 	shared_file_ids: string[];
+	/**
+	 * Present when the folder holds more files than one server page: pass it
+	 * back as `file_cursor` to fetch the following files. Folders, ancestors,
+	 * and share ids are complete on every page; only `files` is windowed.
+	 */
+	next_file_cursor?: string;
 }
 
 /**
@@ -131,6 +137,8 @@ export interface SharedFolderResponse {
 	folder: SharedFolder;
 	folders: SharedFolder[];
 	files: ListedFile[];
+	/** Present when more files follow; see FolderContents.next_file_cursor. */
+	next_file_cursor?: string;
 }
 
 export interface Credentials {

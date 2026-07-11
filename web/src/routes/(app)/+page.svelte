@@ -90,12 +90,45 @@
 		return () => clearTimeout(timer);
 	});
 
+	// Guards every async listing update: navigating (or refreshing) bumps the
+	// sequence, and stale fetches — including file pages still streaming in for
+	// a folder we've left — see the mismatch and drop their result.
+	let loadSequence = 0;
+
+	// Folders larger than one server page stream their files in across
+	// requests; each page grows the same listing in place.
+	function mergeFilePage(current: FolderContents, filePage: FolderContents): FolderContents {
+		return {
+			...current,
+			files: [...current.files, ...filePage.files],
+			shared_file_ids: [...current.shared_file_ids, ...filePage.shared_file_ids],
+			next_file_cursor: filePage.next_file_cursor
+		};
+	}
+
 	async function load(id: string) {
 		loadError = null;
+		const seq = ++loadSequence;
 		try {
-			contents = await api.getFolder(id);
+			const first = await api.getFolder(id);
+			if (seq !== loadSequence) return;
+			// The first page paints immediately — for folders up to one server
+			// page (the overwhelmingly common case) it is the whole folder and
+			// nothing more happens. Larger folders keep loading in the
+			// background, appending files as pages arrive.
+			contents = first;
 			loadedId = id;
+			await api.forEachRemainingFilePage(
+				first,
+				(cursor) => api.getFolder(id, cursor),
+				(filePage) => {
+					if (seq !== loadSequence || !contents) return false;
+					contents = mergeFilePage(contents, filePage);
+					return true;
+				}
+			);
 		} catch (error) {
+			if (seq !== loadSequence) return;
 			contents = null;
 			loadError = error instanceof Error ? error.message : 'Could not load this folder.';
 		}
@@ -110,6 +143,7 @@
 		if (!id || id === loadedId) return;
 		contents = null;
 		clearSelection();
+		renderLimit = RENDER_CHUNK;
 		load(id);
 	});
 
@@ -126,10 +160,25 @@
 	// a full reload. A refresh failure keeps the current view rather than
 	// blanking it.
 	async function refresh() {
-		if (!currentFolderId) return;
+		const id = currentFolderId;
+		if (!id) return;
+		const seq = ++loadSequence;
 		try {
-			contents = await api.getFolder(currentFolderId);
+			// Assemble the complete listing off-screen, then swap once — a
+			// paged folder must not visibly shrink to its first page mid-refresh.
+			let full = await api.getFolder(id);
+			await api.forEachRemainingFilePage(
+				full,
+				(cursor) => api.getFolder(id, cursor),
+				(filePage) => {
+					full = mergeFilePage(full, filePage);
+					return seq === loadSequence;
+				}
+			);
+			if (seq !== loadSequence) return;
+			contents = full;
 		} catch {
+			if (seq !== loadSequence) return;
 			// Keep showing what we have rather than blanking the view, but say
 			// so — a silently stale listing would misreport what just happened.
 			toast.error('Couldn’t refresh this folder. Showing the last loaded state.');
@@ -593,6 +642,41 @@
 	const itemCount = $derived(sortedFolders.length + sortedFiles.length);
 	const isEmpty = $derived(contents !== null && itemCount === 0);
 
+	// ── Windowed rendering ───────────────────────────────────────────────────
+	// The full listing lives in memory (so select-all, sort, and the preview
+	// walker see every file), but mounting thousands of tiles at once is what
+	// actually drags the browser. Only a window is rendered; a sentinel below
+	// the list extends it well before the user reaches the bottom, so scrolling
+	// feels like one continuous folder.
+
+	// ~50 grid rows on a phone, several viewports everywhere — small enough
+	// that a low-end device mounts a chunk imperceptibly (~tens of ms), large
+	// enough that the sentinel's early trigger keeps scrolling seamless.
+	const RENDER_CHUNK = 200;
+	let renderLimit = $state(RENDER_CHUNK);
+	const visibleFiles = $derived(sortedFiles.slice(0, renderLimit));
+	const hasUnrenderedFiles = $derived(sortedFiles.length > renderLimit);
+
+	let renderSentinel = $state<HTMLElement | null>(null);
+	$effect(() => {
+		// Reading renderLimit re-runs this after every extension: observe()
+		// always reports the initial state, so a sentinel that is STILL inside
+		// the margin keeps extending — a crossing-only observer would stall.
+		void renderLimit;
+		const sentinel = renderSentinel;
+		if (!sentinel) return;
+		const observer = new IntersectionObserver(
+			(entries) => {
+				if (entries.some((entry) => entry.isIntersecting)) renderLimit += RENDER_CHUNK;
+			},
+			// Extend two viewports early — the next chunk mounts before the
+			// current one runs out, so fast scrolling never hits a visible edge.
+			{ rootMargin: '200% 0px' }
+		);
+		observer.observe(sentinel);
+		return () => observer.disconnect();
+	});
+
 	// Ids with an active Share Link, for the shared mark on tiles and rows.
 	const sharedFolderIds = $derived(new Set(contents?.shared_folder_ids ?? []));
 	const sharedFileIds = $derived(new Set(contents?.shared_file_ids ?? []));
@@ -838,7 +922,7 @@
 							<div
 								class="grid grid-cols-2 gap-3.5 *:[content-visibility:auto] *:[contain-intrinsic-size:auto_140px] md:grid-cols-3 xl:grid-cols-4"
 							>
-								{#each sortedFiles as file, i (file.id)}
+								{#each visibleFiles as file, i (file.id)}
 									<FileCard
 										{file}
 										onOpen={() => openPreview(file)}
@@ -867,7 +951,7 @@
 				<div class="flex flex-col gap-4">
 					<FileList
 						folders={sortedFolders}
-						files={sortedFiles}
+						files={visibleFiles}
 						sharedFolders={sharedFolderIds}
 						sharedFiles={sharedFileIds}
 						bind:sortKey
@@ -892,6 +976,11 @@
 						onDropOnFolder={dropItems}
 					/>
 				</div>
+			{/if}
+
+			<!-- Extends the rendered window when scrolled near; zero footprint. -->
+			{#if hasUnrenderedFiles}
+				<div bind:this={renderSentinel} class="h-px" aria-hidden="true"></div>
 			{/if}
 
 			<!-- Drop overlay: covers the content region while files are dragged over it.

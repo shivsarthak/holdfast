@@ -81,6 +81,9 @@ type sharedFolderResponse struct {
 	Folder    sharedFolder      `json:"folder"`
 	Folders   []sharedFolder    `json:"folders"`
 	Files     []listedFile      `json:"files"`
+	// Set when the folder holds more files than one page: pass it back as
+	// ?file_cursor= to fetch the following files. Only files are windowed.
+	NextFileCursor string `json:"next_file_cursor,omitempty"`
 }
 
 func (a *App) handleCreateFileShareLink(w http.ResponseWriter, r *http.Request) {
@@ -292,7 +295,12 @@ func (a *App) handleResolveShareLink(w http.ResponseWriter, r *http.Request) {
 			DownloadURL: a.sharedFileDownloadURL(r, link.TargetID),
 		})
 	case shareTargetFolder:
-		response, err := a.readSharedFolderResponse(r.Context(), link, link.TargetID)
+		cursor, pageLimit, err := filePageParams(r)
+		if err != nil {
+			respondError(w, http.StatusBadRequest, "invalid file cursor")
+			return
+		}
+		response, err := a.readSharedFolderResponse(r.Context(), link, link.TargetID, cursor, pageLimit)
 		if err == sql.ErrNoRows {
 			respondShareUnavailable(w)
 			return
@@ -327,7 +335,12 @@ func (a *App) handleListSharedFolder(w http.ResponseWriter, r *http.Request) {
 		respondError(w, http.StatusNotFound, "folder not found")
 		return
 	}
-	response, err := a.readSharedFolderResponse(r.Context(), link, folderID)
+	cursor, pageLimit, err := filePageParams(r)
+	if err != nil {
+		respondError(w, http.StatusBadRequest, "invalid file cursor")
+		return
+	}
+	response, err := a.readSharedFolderResponse(r.Context(), link, folderID, cursor, pageLimit)
 	if err == sql.ErrNoRows {
 		available, availableErr := a.sharedFolderTargetAvailable(r.Context(), link.UserID, link.TargetID)
 		if availableErr != nil {
@@ -575,7 +588,7 @@ func (a *App) readSharedFileTarget(ctx context.Context, userID, fileID string) (
 	return file, nil
 }
 
-func (a *App) readSharedFolderResponse(ctx context.Context, link shareLinkRecord, folderID string) (sharedFolderResponse, error) {
+func (a *App) readSharedFolderResponse(ctx context.Context, link shareLinkRecord, folderID string, cursor *fileCursor, pageLimit int) (sharedFolderResponse, error) {
 	tx, err := a.db.BeginTx(ctx, nil)
 	if err != nil {
 		return sharedFolderResponse{}, err
@@ -592,11 +605,16 @@ func (a *App) readSharedFolderResponse(ctx context.Context, link shareLinkRecord
 	if err != nil {
 		return sharedFolderResponse{}, err
 	}
-	childFolders, err := a.childFoldersInTx(ctx, tx, link.UserID, folderID)
-	if err != nil {
-		return sharedFolderResponse{}, err
+	// Cursor pages carry only the files window — the client already has the
+	// folder envelope from the first page (see handleGetFolder).
+	childFolders := []folder{}
+	if cursor == nil {
+		childFolders, err = a.childFoldersInTx(ctx, tx, link.UserID, folderID)
+		if err != nil {
+			return sharedFolderResponse{}, err
+		}
 	}
-	childFiles, err := a.filesInFolder(ctx, tx, link.UserID, folderID)
+	childFiles, nextFileCursor, err := a.listFilesPage(ctx, tx, link.UserID, folderID, cursor, pageLimit)
 	if err != nil {
 		return sharedFolderResponse{}, err
 	}
@@ -609,10 +627,11 @@ func (a *App) readSharedFolderResponse(ctx context.Context, link shareLinkRecord
 		files = append(files, listedFileFromRecord(file))
 	}
 	return sharedFolderResponse{
-		ShareLink: link.summary(),
-		Folder:    folderForShareResponse(found, link.TargetID),
-		Folders:   foldersForShareResponse(childFolders, link.TargetID),
-		Files:     files,
+		ShareLink:      link.summary(),
+		Folder:         folderForShareResponse(found, link.TargetID),
+		Folders:        foldersForShareResponse(childFolders, link.TargetID),
+		Files:          files,
+		NextFileCursor: nextFileCursor,
 	}, nil
 }
 

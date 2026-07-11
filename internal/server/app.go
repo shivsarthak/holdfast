@@ -16,6 +16,8 @@ type App struct {
 	cfg config.Config
 	db  *sql.DB
 	mux *http.ServeMux
+	// handler is the mux wrapped in response middleware (JSON gzip).
+	handler http.Handler
 
 	ctx    context.Context
 	cancel func()
@@ -48,6 +50,7 @@ func New(cfg config.Config, database *sql.DB) *App {
 	}
 	app.reconcileHashFile = defaultHashFile
 	app.routes()
+	app.handler = gzipJSON(app.mux)
 	app.startTrashPurger(ctx)
 	app.startReconciler(ctx)
 	return app
@@ -62,7 +65,7 @@ func (a *App) Close() {
 
 func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	setSecurityHeaders(w)
-	a.mux.ServeHTTP(w, normalizeForwardedRequest(r))
+	a.handler.ServeHTTP(w, normalizeForwardedRequest(r))
 }
 
 // setSecurityHeaders applies conservative, app-wide response hardening. It
