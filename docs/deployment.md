@@ -173,6 +173,9 @@ must allow GitHub Actions to write packages and contents. After the first public
 set the `holdfast` package visibility to **Public** in GitHub's package settings so
 users can pull it without registry credentials.
 
+See the [release convention](releases.md) for version selection, prereleases, image
+tags, validation, hotfixes, and rollback policy.
+
 ## Verifying an image
 
 `make smoke-docker` builds the image and checks that the frontend is served,

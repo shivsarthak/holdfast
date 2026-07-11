@@ -90,6 +90,28 @@ Build and smoke-test the Docker image (frontend served, `/healthz`, `ffmpeg`,
 make smoke-docker
 ```
 
+## Continuous integration
+
+Every push to a branch and every pull request runs `.github/workflows/ci.yml`. The
+workflow cancels an older in-progress run when a newer commit arrives on the same
+branch and checks four independent areas:
+
+- Go tests across the repository.
+- Svelte diagnostics, TypeScript checks, formatting, lint, and frontend unit tests.
+- Backend-less Chromium E2E tests for the application shell and signed-out routes.
+- A complete Docker image build after the backend and frontend jobs pass.
+
+Failed browser runs retain their Playwright report for seven days. The full-stack
+Playwright integration suite and Docker runtime smoke test remain explicit local or
+release checks because they are slower and exercise shared mutable state:
+
+```sh
+cd web && pnpm test:e2e:integration
+make smoke-docker
+```
+
+Repository settings should require the four CI jobs before merging into `main`.
+
 ## Conventions
 
 - **Vocabulary and scope** — [CONTEXT.md](../CONTEXT.md) defines the domain terms

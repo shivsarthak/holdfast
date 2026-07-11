@@ -100,6 +100,7 @@ Compose, and backup instructions.
 | [Architecture](docs/architecture.md)     | How the pieces fit: DB-as-truth, uploads, previews, reconcile. |
 | [HTTP API](docs/api.md)                  | Full endpoint reference and a curl walkthrough.                |
 | [Development](docs/development.md)       | Building, testing, and repository layout for contributors.     |
+| [Releases](docs/releases.md)             | Versioning, image tags, prereleases, and the release checklist. |
 | [Product context](CONTEXT.md)            | Domain glossary and v1 scope.                                  |
 | [Frontend](web/README.md)                | The SvelteKit app: dev server, design system, e2e tests.       |
 
@@ -133,8 +134,10 @@ The full scope is recorded in [CONTEXT.md](CONTEXT.md).
 ## Contributing
 
 Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for how to set up a
-development environment, run the test suites, and submit changes. Security issues
-should go through [SECURITY.md](SECURITY.md) instead of the public tracker.
+development environment, run the test suites, and submit changes. Security
+vulnerabilities should be reported privately to
+[mail@shivsarthak.com](mailto:mail@shivsarthak.com) (see [SECURITY.md](SECURITY.md))
+instead of the public tracker.
 
 ## License
 

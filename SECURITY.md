@@ -4,7 +4,7 @@
 
 Please do **not** report security vulnerabilities through public GitHub issues.
 
-Instead, email **support@spurnow.com** with:
+Instead, email **mail@shivsarthak.com** with:
 
 - a description of the issue and its impact,
 - steps to reproduce (a proof of concept helps),
