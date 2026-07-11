@@ -5,12 +5,13 @@
 	import ImageIcon from '@lucide/svelte/icons/image';
 	import PlayIcon from '@lucide/svelte/icons/play';
 
-	// The preview area of a grid tile. Images ask the backend for a real raster
-	// thumbnail; every other kind renders the design's placeholder directly — a
-	// blue gradient with a white glyph for images, the same gradient shifted to
-	// hue 290 with a play glyph for video, and a quiet `bg-secondary` type icon
-	// for everything else. (The backend can also render type-placeholder tiles,
-	// but the local ones are the design language, so non-images never fetch.)
+	// The preview area of a grid tile. Previewable kinds (image, video, PDF —
+	// `fileKind.previewable`) ask the backend for a real raster thumbnail; the
+	// design's placeholder renders underneath as the loading and error state —
+	// a blue gradient with a white glyph for images, the same gradient shifted
+	// to hue 290 with a play glyph for video, and a quiet `bg-secondary` type
+	// icon for PDFs and everything else. Non-previewable kinds never fetch
+	// (the backend would only 404).
 	// Parent grids key each tile by file id, so this component's state resets
 	// when the tile is reused.
 	let { file }: { file: ListedFile } = $props();
@@ -39,7 +40,7 @@
 		media === 'other' && 'bg-secondary'
 	)}
 >
-	{#if media === 'image' && !failed}
+	{#if kind.previewable && !failed}
 		<img
 			src={api.filePreviewUrl(file.id)}
 			alt=""
@@ -52,7 +53,7 @@
 			onerror={() => (failed = true)}
 		/>
 	{/if}
-	{#if media !== 'image' || failed || !loaded}
+	{#if !kind.previewable || failed || !loaded}
 		<div class="absolute inset-0 flex items-center justify-center">
 			{#if media === 'image'}
 				<ImageIcon class="size-[26px] text-white/90" />
