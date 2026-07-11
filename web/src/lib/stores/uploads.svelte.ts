@@ -33,8 +33,25 @@ export interface UploadItem {
 	status: UploadStatus;
 	/** Destination folder id. */
 	folderId: string;
+	/** Directory portion of a folder upload (e.g. "Photos/2024"), or '' for a
+	 * plain file. The backend creates any missing subfolders under `folderId`
+	 * and uploads land in the resulting leaf folder. */
+	relativePath: string;
 	/** Human-readable failure reason, set only in the `error` state. */
 	error?: string;
+}
+
+/** Directory portion of `file.webkitRelativePath` (e.g. "Photos/2024" for
+ * "Photos/2024/beach.jpg"), or '' when the file wasn't picked/dropped as part
+ * of a folder. Both the `webkitdirectory` file input and the folder
+ * drag-and-drop handler set this property on the `File` objects they hand
+ * off — the input natively, the drop handler by defining it explicitly. */
+function directoryPathOf(file: File): string {
+	const relativePath = (file as File & { webkitRelativePath?: string }).webkitRelativePath;
+	if (!relativePath) return '';
+	const segments = relativePath.split('/');
+	segments.pop();
+	return segments.join('/');
 }
 
 /** Notified once per file the moment it completes, so the current folder can be
@@ -117,7 +134,8 @@ export class UploadManager {
 				size: file.size,
 				uploaded: 0,
 				status: 'queued',
-				folderId
+				folderId,
+				relativePath: directoryPathOf(file)
 			});
 		}
 		this.#pump();
@@ -227,7 +245,7 @@ export class UploadManager {
 
 				let uploadUrl = this.#uploadUrls.get(id);
 				if (!uploadUrl) {
-					uploadUrl = await createUploadSession(item.folderId, file, signal);
+					uploadUrl = await createUploadSession(item.folderId, file, item.relativePath, signal);
 					this.#uploadUrls.set(id, uploadUrl);
 				}
 

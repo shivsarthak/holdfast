@@ -29,6 +29,7 @@
 		type ShareTarget
 	} from '$lib/components/app/file-browser/share-dialog.svelte';
 	import { ITEMS_DRAG_TYPE, type DragPayload } from '$lib/components/app/file-browser/dnd';
+	import { expandDroppedFiles } from '$lib/components/app/file-browser/dropped-files';
 	import FileThumbnail from '$lib/components/app/file-browser/file-thumbnail.svelte';
 	import FilePreview from '$lib/components/app/file-browser/file-preview.svelte';
 	import { fileKind } from '$lib/components/app/file-browser/file-kind';
@@ -594,12 +595,18 @@
 		dragDepth = Math.max(0, dragDepth - 1);
 	}
 
-	function onDrop(event: DragEvent) {
+	async function onDrop(event: DragEvent) {
 		if (!currentFolderId || !draggingFiles(event)) return;
 		event.preventDefault();
 		dragDepth = 0;
-		const files = event.dataTransfer?.files;
-		if (files && files.length > 0) uploads.enqueue(Array.from(files), currentFolderId);
+		const dataTransfer = event.dataTransfer;
+		const folderId = currentFolderId;
+		if (!dataTransfer) return;
+		// Captures webkitGetAsEntry() results synchronously before recursing, so
+		// dropped folders (not just files) are walked and uploaded with their
+		// structure preserved.
+		const files = await expandDroppedFiles(dataTransfer);
+		if (files.length > 0) uploads.enqueue(files, folderId);
 	}
 
 	function hrefFor(folder: Folder): string {

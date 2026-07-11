@@ -17,6 +17,7 @@ function makeItem(overrides: Partial<UploadItem> = {}): UploadItem {
 		uploaded: 400,
 		status: 'uploading' as UploadStatus,
 		folderId: 'folder-1',
+		relativePath: '',
 		...overrides
 	};
 }

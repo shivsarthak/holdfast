@@ -75,6 +75,11 @@ func (a *App) handleCreateUpload(w http.ResponseWriter, r *http.Request) {
 		respondError(w, http.StatusBadRequest, "file name is invalid")
 		return
 	}
+	relativeSegments, ok := splitRelativeFolderPath(metadata["relativePath"])
+	if !ok {
+		respondError(w, http.StatusBadRequest, "relative path is invalid")
+		return
+	}
 	contentType := strings.TrimSpace(metadata["filetype"])
 	if contentType == "" {
 		contentType = strings.TrimSpace(metadata["contentType"])
@@ -101,6 +106,15 @@ func (a *App) handleCreateUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	targetFolderID := folderID
+	if len(relativeSegments) > 0 {
+		targetFolderID, err = a.resolveOrCreateFolderPath(r.Context(), tx, currentUser.ID, folderID, relativeSegments)
+		if err != nil {
+			respondError(w, http.StatusInternalServerError, "create folder path")
+			return
+		}
+	}
+
 	if err := os.MkdirAll(a.userUploadTempDir(currentUser.ID), 0o750); err != nil {
 		respondError(w, http.StatusInternalServerError, "create upload directory")
 		return
@@ -119,7 +133,7 @@ func (a *App) handleCreateUpload(w http.ResponseWriter, r *http.Request) {
 	_, err = tx.ExecContext(r.Context(), `
 INSERT INTO upload_sessions (id, user_id, folder_id, original_name, content_type, length_bytes, offset_bytes, created_at, updated_at)
 VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?)`,
-		uploadID, currentUser.ID, folderID, fileName, contentType, uploadLength, now, now)
+		uploadID, currentUser.ID, targetFolderID, fileName, contentType, uploadLength, now, now)
 	if err != nil {
 		_ = os.Remove(a.uploadTempPath(currentUser.ID, uploadID))
 		respondError(w, http.StatusInternalServerError, "record upload")
@@ -637,6 +651,72 @@ func parseUploadMetadata(w http.ResponseWriter, r *http.Request) (map[string]str
 
 func normalizeFileName(name string) (string, bool) {
 	return normalizeFolderName(name)
+}
+
+// splitRelativeFolderPath validates and splits the tus `relativePath` metadata
+// (the directory portion of a dragged/selected folder upload, e.g.
+// "Photos/2024" for a file at "Photos/2024/beach.jpg") into path segments. An
+// empty path is valid and yields no segments (a plain, non-folder upload).
+func splitRelativeFolderPath(raw string) ([]string, bool) {
+	raw = strings.Trim(strings.TrimSpace(raw), "/")
+	if raw == "" {
+		return nil, true
+	}
+	parts := strings.Split(raw, "/")
+	segments := make([]string, 0, len(parts))
+	for _, part := range parts {
+		name, ok := normalizeFolderName(part)
+		if !ok {
+			return nil, false
+		}
+		segments = append(segments, name)
+	}
+	return segments, true
+}
+
+// resolveOrCreateFolderPath walks segments under baseFolderID, creating any
+// subfolder that doesn't already exist, and returns the id of the leaf
+// folder. Concurrent uploads into the same new subfolder (e.g. two files
+// racing to create "Photos/2024") are resolved via INSERT ... ON CONFLICT
+// DO NOTHING followed by a read, rather than failing on the unique
+// (user_id, parent_id, name) index.
+func (a *App) resolveOrCreateFolderPath(ctx context.Context, tx *sql.Tx, userID, baseFolderID string, segments []string) (string, error) {
+	folderPath, err := a.folderDiskPath(ctx, tx, userID, baseFolderID)
+	if err != nil {
+		return "", err
+	}
+
+	folderID := baseFolderID
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	for _, segment := range segments {
+		folderPath = filepath.Join(folderPath, segment)
+		if err := os.MkdirAll(folderPath, 0o750); err != nil {
+			return "", err
+		}
+
+		// The conflict target's WHERE clause must match folders_sibling_name_idx
+		// (see migrations/005_trash.sql) exactly, or SQLite can't resolve it to
+		// that partial index and errors instead of resolving the conflict.
+		_, err := tx.ExecContext(ctx, `
+INSERT INTO folders (id, user_id, parent_id, name, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?)
+ON CONFLICT(user_id, parent_id, name) WHERE parent_id IS NOT NULL AND deleted_at IS NULL DO NOTHING`,
+			randomID(), userID, folderID, segment, now, now)
+		if err != nil {
+			return "", err
+		}
+
+		var childID string
+		if err := tx.QueryRowContext(ctx, `
+SELECT id FROM folders
+WHERE user_id = ? AND parent_id = ? AND name = ? AND deleted_at IS NULL`,
+			userID, folderID, segment,
+		).Scan(&childID); err != nil {
+			return "", err
+		}
+		folderID = childID
+	}
+	return folderID, nil
 }
 
 func splitFileName(name string) (string, string) {

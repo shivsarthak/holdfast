@@ -44,12 +44,14 @@ function encodeMetadataValue(value: string): string {
 	return btoa(binary);
 }
 
-function encodeMetadata(file: File): string {
+function encodeMetadata(file: File, relativePath: string): string {
 	const filetype = file.type || 'application/octet-stream';
-	return [
+	const parts = [
 		`filename ${encodeMetadataValue(file.name)}`,
 		`filetype ${encodeMetadataValue(filetype)}`
-	].join(',');
+	];
+	if (relativePath) parts.push(`relativePath ${encodeMetadataValue(relativePath)}`);
+	return parts.join(',');
 }
 
 async function messageFor(response: Response): Promise<string> {
@@ -63,13 +65,18 @@ async function messageFor(response: Response): Promise<string> {
 }
 
 /**
- * Create an upload session in `folderId` for `file`. Returns the same-origin
- * path of the created resource (the `Location` header, reduced to its pathname
- * so it works behind the cookie regardless of the backend's external base URL).
+ * Create an upload session in `folderId` for `file`. `relativePath` is the
+ * directory portion of a folder upload (e.g. "Photos/2024" for a file at
+ * "Photos/2024/beach.jpg"), or an empty string for a plain file upload; the
+ * backend creates any missing subfolders and targets the leaf folder.
+ * Returns the same-origin path of the created resource (the `Location`
+ * header, reduced to its pathname so it works behind the cookie regardless
+ * of the backend's external base URL).
  */
 export async function createUploadSession(
 	folderId: string,
 	file: File,
+	relativePath: string,
 	signal: AbortSignal
 ): Promise<string> {
 	const response = await fetch(`/api/folders/${encodeURIComponent(folderId)}/uploads`, {
@@ -79,7 +86,7 @@ export async function createUploadSession(
 		headers: {
 			'Tus-Resumable': TUS_VERSION,
 			'Upload-Length': String(file.size),
-			'Upload-Metadata': encodeMetadata(file)
+			'Upload-Metadata': encodeMetadata(file, relativePath)
 		}
 	});
 	if (!response.ok) throw new ApiError(response.status, await messageFor(response));
