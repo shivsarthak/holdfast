@@ -71,7 +71,7 @@ Create a directory and download the two deployment files from the latest release
 ```sh
 mkdir holdfast && cd holdfast
 curl -LO https://github.com/shivsarthak/holdfast/releases/latest/download/compose.yaml
-curl -L https://github.com/shivsarthak/holdfast/releases/latest/download/.env.example -o .env
+curl -L https://github.com/shivsarthak/holdfast/releases/latest/download/env.example -o .env
 docker compose up -d
 ```
 

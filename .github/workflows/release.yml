@@ -65,13 +65,20 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
+      - name: Stage release assets
+        run: |
+          # GitHub release assets can't start with a dot — a leading-dot filename
+          # silently gets renamed to "default.<name>" on upload, breaking the
+          # predictable /releases/latest/download/env.example URL.
+          cp .env.example env.example
+
       - name: Update existing GitHub Release assets
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.ref_name }}
         run: |
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" compose.yaml .env.example --clobber
+            gh release upload "$TAG" compose.yaml env.example --clobber
           fi
 
       - name: Create stable GitHub Release
@@ -81,7 +88,7 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           gh release view "$TAG" >/dev/null 2>&1 || \
-            gh release create "$TAG" compose.yaml .env.example --generate-notes --verify-tag
+            gh release create "$TAG" compose.yaml env.example --generate-notes --verify-tag
 
       - name: Create prerelease GitHub Release
         if: ${{ contains(github.ref_name, '-') }}
@@ -90,4 +97,4 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           gh release view "$TAG" >/dev/null 2>&1 || \
-            gh release create "$TAG" compose.yaml .env.example --generate-notes --prerelease --verify-tag
+            gh release create "$TAG" compose.yaml env.example --generate-notes --prerelease --verify-tag
