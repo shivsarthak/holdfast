@@ -97,20 +97,18 @@ HOLDFAST_PUBLIC_BASE_URL=https://files.example.com
 ```
 
 By default, Compose keeps all persistent state in the managed `holdfast-data` volume.
-To store it directly in a host directory, create the directory, assign it to the
-unprivileged container user, and set `HOLDFAST_DATA_PATH` in `.env`:
+To store it directly in a host directory, create the directory and set
+`HOLDFAST_DATA_PATH` in `.env`:
 
 ```sh
-sudo mkdir -p /srv/holdfast/data
-sudo chown 10001:10001 /srv/holdfast/data
+mkdir -p /srv/holdfast/data
 ```
 
-The container deliberately runs as an unprivileged User with UID/GID `10001`, rather
-than as `root`. A bind-mounted host directory keeps its host permissions, so UID
-`10001` must be able to create the SQLite database and write Files, Trash, Uploads, and
-Previews. Without suitable access, Holdfast may fail with `permission denied` or
-`unable to open database file`. Avoid `chmod 777`; ownership or a narrowly scoped ACL
-is safer.
+The process inside the container runs as an unprivileged User with UID/GID `10001`,
+never as `root`. A bind-mounted host directory keeps its host permissions though, so on
+first start the container's entrypoint fixes ownership of the mounted directory (a
+one-time step that needs no `sudo` from you) before dropping to UID `10001`. No manual
+`chown` is required.
 
 ```dotenv
 HOLDFAST_DATA_PATH=/srv/holdfast/data
@@ -133,7 +131,6 @@ From inside the `holdfast` directory:
 
 ```sh
 mkdir data
-sudo chown 10001:10001 data
 ```
 
 Then set the relative path in `.env`:

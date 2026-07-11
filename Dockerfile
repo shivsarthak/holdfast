@@ -18,7 +18,7 @@ RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/holdfas
 
 FROM debian:bookworm-slim
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates ffmpeg poppler-utils wget \
+    && apt-get install -y --no-install-recommends ca-certificates ffmpeg poppler-utils wget gosu \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --system --gid 10001 holdfast \
     && useradd --system --uid 10001 --gid holdfast --home-dir /data holdfast \
@@ -26,10 +26,12 @@ RUN apt-get update \
     && chown holdfast:holdfast /data
 
 COPY --from=backend /out/holdfast /usr/local/bin/holdfast
+COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
+RUN chmod +x /usr/local/bin/docker-entrypoint.sh
 
 ENV HOLDFAST_PORT=8080 \
     HOLDFAST_DATA_DIR=/data
 VOLUME ["/data"]
 EXPOSE 8080
-USER holdfast
-ENTRYPOINT ["holdfast"]
+ENTRYPOINT ["docker-entrypoint.sh"]
+CMD ["holdfast"]

@@ -8,7 +8,7 @@ TLS-terminating reverse proxy in front for production.
 
 The published image is `ghcr.io/shivsarthak/holdfast`. It listens on port `8080`,
 stores all persistent state in `/data`, includes `ffmpeg` and `pdftoppm` for full
-preview support, and runs as the unprivileged UID/GID `10001`.
+preview support, and runs the application as the unprivileged UID/GID `10001`.
 
 ```sh
 docker run -d --name holdfast \
@@ -18,13 +18,11 @@ docker run -d --name holdfast \
   ghcr.io/shivsarthak/holdfast:latest
 ```
 
-A named volume works without extra permissions. If you use a bind mount instead, make
-the host directory writable by UID `10001` before starting the container:
-
-```sh
-mkdir -p /srv/holdfast/data
-chown 10001:10001 /srv/holdfast/data
-```
+Named volumes and bind mounts both work with no extra permission setup. The
+container's entrypoint starts as root, fixes ownership of `/data` to UID/GID `10001`
+if it isn't already (a one-time step on first boot), then drops privileges before
+running Holdfast — so you never need to `chown` a bind-mounted host directory
+yourself.
 
 Override any [configuration variable](configuration.md) with `docker run -e`. If you
 change `HOLDFAST_PORT`, update the container side of the published port to match.
@@ -37,7 +35,7 @@ from the latest GitHub Release:
 ```sh
 mkdir holdfast && cd holdfast
 curl -LO https://github.com/shivsarthak/holdfast/releases/latest/download/compose.yaml
-curl -L https://github.com/shivsarthak/holdfast/releases/latest/download/.env.example -o .env
+curl -L https://github.com/shivsarthak/holdfast/releases/latest/download/env.example -o .env
 docker compose up -d
 ```
 
@@ -67,26 +65,25 @@ stored Files directly visible on the host, set an absolute bind-mount path in `.
 HOLDFAST_DATA_PATH=/srv/holdfast/data
 ```
 
-Create it before starting Holdfast. The image runs as the unprivileged UID/GID `10001`,
-so that identity must be able to write the directory:
+Create it before starting Holdfast:
 
 ```sh
-sudo mkdir -p /srv/holdfast/data
-sudo chown 10001:10001 /srv/holdfast/data
-sudo chmod 750 /srv/holdfast/data
+mkdir -p /srv/holdfast/data
 docker compose up -d
 ```
 
 UID/GID `10001` is the fixed numeric identity of the `holdfast` User inside the image.
-Running as a non-root User limits the damage if the application or a media Preview tool
-is compromised. Docker bind mounts preserve host ownership and permissions; Docker does
-not automatically grant the container User access to a host-created directory. Without
-write access, startup can fail with `permission denied` or `unable to open database
-file`, and Upload or Preview operations can fail later.
+Running the application as a non-root User limits the damage if it or a media Preview
+tool is compromised. Docker bind mounts preserve host ownership and permissions, so on
+first boot the container's entrypoint (running briefly as root, inside the container
+only — this needs no `sudo` on the host) `chown`s the mounted directory to `10001:10001`
+before dropping to the unprivileged User and starting Holdfast. Later boots skip the
+`chown` once ownership already matches.
 
-Making UID `10001` the owner is the simplest option. A narrowly scoped filesystem ACL
-granting that UID read, write, and directory traversal access is also valid. Do not use
-`chmod 777`: it allows every local host User to alter the database and stored Files.
+If you'd rather set ownership yourself ahead of time (e.g. to also apply a narrowly
+scoped ACL), that still works — the entrypoint only chowns when ownership doesn't
+already match. Do not use `chmod 777`: it allows every local host User to alter the
+database and stored Files.
 
 With this configuration, `/srv/holdfast/data` contains `holdfast.db`, `files/`,
 `trash/`, `uploads/`, and `previews/`. Keep the database and file tree together when
@@ -108,8 +105,10 @@ docker run --rm \
   -v PROJECT_holdfast-data:/source:ro \
   -v /srv/holdfast/data:/destination \
   alpine sh -c 'cp -a /source/. /destination/'
-sudo chown -R 10001:10001 /srv/holdfast/data
 ```
+
+No manual `chown` is needed afterward — Holdfast's entrypoint fixes ownership of
+`/srv/holdfast/data` to `10001:10001` on its next start if it doesn't already match.
 
 Set `HOLDFAST_DATA_PATH`, start the service, and verify Users, Files, Folders, and Share
 Links before removing the old volume:
@@ -139,8 +138,6 @@ After downloading `compose.yaml` and `.env`, create the data directory from insi
 
 ```sh
 mkdir data
-sudo chown 10001:10001 data
-sudo chmod 750 data
 ```
 
 Set the bind mount to a relative path in `.env`:
