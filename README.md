@@ -1,14 +1,45 @@
+<div align="center">
+
 <img src=".github/icon.png" width="96" alt="Holdfast icon" />
 
 # Holdfast
 
-**Dropbox-simple file storage you can self-host in minutes — and that stays fast even
-with lots of files.**
+**Dropbox-simple file storage you can self-host in minutes —<br>and that stays fast even with lots of files.**
+
+[![Status](https://img.shields.io/badge/status-early%20development-orange)](#project-status)
+[![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
+[![Go](https://img.shields.io/badge/Go-1.24+-00ADD8?logo=go&logoColor=white)](docs/development.md)
+[![SvelteKit](https://img.shields.io/badge/SvelteKit-web%20dashboard-FF3E00?logo=svelte&logoColor=white)](web/README.md)
+
+</div>
 
 Holdfast is a self-hosted file storage service that ships as a single Docker image or a
 single static binary. Upload, browse, organize, and share files through a fast web
 dashboard. No external database, no object store, no cloud dependencies — just SQLite
 and a directory on disk.
+
+<div align="center">
+<img src=".github/screenshots/home-light.png" alt="Holdfast dashboard — grid view with image thumbnails" width="100%" />
+</div>
+
+<table>
+  <tr>
+    <td><img src=".github/screenshots/photos-light.png" alt="Photo grid with generated thumbnails" /></td>
+    <td><img src=".github/screenshots/home-dark.png" alt="Dashboard in dark mode" /></td>
+  </tr>
+  <tr>
+    <td><img src=".github/screenshots/share-dialog.png" alt="Share-link dialog" /></td>
+    <td><img src=".github/screenshots/login.png" alt="Sign-in page in dark mode" /></td>
+  </tr>
+</table>
+
+## Project status
+
+- ⚠️ The project is under **very active** development.
+- ⚠️ Expect bugs and breaking changes.
+- ⚠️ **Do not use Holdfast as the only place you store important files.**
+- ⚠️ Always follow the [3-2-1 backup plan](https://www.backblaze.com/blog/the-3-2-1-backup-strategy/)
+  for data you care about!
 
 ## Features
 
@@ -144,3 +175,11 @@ instead of the public tracker.
 [AGPL-3.0](LICENSE). You can use, modify, and self-host Holdfast freely — but if you
 run a modified version for others over a network, you must make your modified source
 available to them. This keeps improvements to Holdfast open for everyone.
+
+---
+
+<div align="center">
+
+Made with ⚓ by [shivsarthak](https://github.com/shivsarthak)
+
+</div>
