@@ -327,17 +327,49 @@ func (a *App) serveFileDownload(w http.ResponseWriter, r *http.Request, file fil
 		respondError(w, http.StatusInternalServerError, "stat file")
 		return
 	}
+	// The Content-Type is attacker-controlled (it comes from the uploader's tus
+	// metadata), so a browser must never be allowed to render it as an active
+	// document in our origin. nosniff stops content-sniffing, and inline
+	// disposition is only honored for a safe media allowlist — an uploaded
+	// text/html or SVG is always forced to download, defeating stored XSS.
+	w.Header().Set("X-Content-Type-Options", "nosniff")
 	// The in-app viewer loads files in <img>/<video>/<iframe> frames, where an
 	// attachment disposition would force a download (PDFs especially); it asks
 	// for inline explicitly. Plain downloads keep the attachment default.
 	disposition := "attachment"
-	if r.URL.Query().Get("disposition") == "inline" {
+	if r.URL.Query().Get("disposition") == "inline" && inlineSafeContentType(file.ContentType) {
 		disposition = "inline"
 	}
 	w.Header().Set("Content-Type", file.ContentType)
 	w.Header().Set("Content-Length", strconv.FormatInt(file.SizeBytes, 10))
 	w.Header().Set("Content-Disposition", mime.FormatMediaType(disposition, map[string]string{"filename": file.Name}))
 	http.ServeContent(w, r, file.Name, stat.ModTime(), diskFile)
+}
+
+// inlineSafeContentType reports whether a file with this declared Content-Type
+// may be served with an inline disposition. The list is deliberately narrow:
+// media the browser renders passively (images, audio, video) plus PDF. Types
+// that can execute script in our origin — text/html, image/svg+xml, XML — are
+// excluded, so an uploaded document can only ever be downloaded, never run.
+func inlineSafeContentType(contentType string) bool {
+	mediaType, _, err := mime.ParseMediaType(contentType)
+	if err != nil {
+		mediaType = strings.ToLower(strings.TrimSpace(strings.Split(contentType, ";")[0]))
+	}
+	switch mediaType {
+	case "application/pdf":
+		return true
+	}
+	switch {
+	case mediaType == "image/svg+xml":
+		return false
+	case strings.HasPrefix(mediaType, "image/"),
+		strings.HasPrefix(mediaType, "audio/"),
+		strings.HasPrefix(mediaType, "video/"):
+		return true
+	default:
+		return false
+	}
 }
 
 func (a *App) readUploadSession(r *http.Request, userID string) (uploadSession, error) {

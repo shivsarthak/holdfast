@@ -5,6 +5,7 @@ data/
 *.db
 *.db-wal
 *.db-shm
+.env
 
 # Agent loop runtime logs
 .agent/

@@ -6,17 +6,16 @@ TLS-terminating reverse proxy in front for production.
 
 ## Docker
 
-The image listens on port `8080`, stores all persistent state in `/data`, includes
-`ffmpeg` and `pdftoppm` for full preview support, and runs as the unprivileged
-UID/GID `10001`.
+The published image is `ghcr.io/shivsarthak/holdfast`. It listens on port `8080`,
+stores all persistent state in `/data`, includes `ffmpeg` and `pdftoppm` for full
+preview support, and runs as the unprivileged UID/GID `10001`.
 
 ```sh
-docker build -t holdfast .
 docker run -d --name holdfast \
   -p 8080:8080 \
   -v holdfast-data:/data \
   -e HOLDFAST_PUBLIC_BASE_URL=https://files.example.com \
-  holdfast
+  ghcr.io/shivsarthak/holdfast:latest
 ```
 
 A named volume works without extra permissions. If you use a bind mount instead, make
@@ -32,16 +31,26 @@ change `HOLDFAST_PORT`, update the container side of the published port to match
 
 ### Docker Compose
 
-A ready-to-use [`compose.yaml`](../compose.yaml) ships at the repository root:
+Users do not need to clone the source repository. Download the small deployment bundle
+from the latest GitHub Release:
 
 ```sh
+mkdir holdfast && cd holdfast
+curl -LO https://github.com/shivsarthak/holdfast/releases/latest/download/compose.yaml
+curl -L https://github.com/shivsarthak/holdfast/releases/latest/download/.env.example -o .env
 docker compose up -d
 ```
 
-It builds the image, persists state in a named volume, restarts on failure, and
-wires a container healthcheck against `/healthz`. Uncomment
-`HOLDFAST_PUBLIC_BASE_URL` in the file for any deployment reachable beyond
-localhost.
+The Compose file pulls the published image, persists state in a named volume, restarts
+on failure, and checks `/healthz`. Edit `.env` to set the public URL and optionally pin
+`HOLDFAST_VERSION` to an immutable release such as `v1.2.0`.
+
+For source development, clone the repository and layer the development override over
+the production definition:
+
+```sh
+docker compose -f compose.yaml -f compose.dev.yaml up -d --build
+```
 
 ## Single binary
 
@@ -137,9 +146,32 @@ scan detects and repairs it on the next startup.
 
 ## Upgrades
 
-Replace the image or binary and restart. Database migrations are embedded and run
-automatically on startup. Downgrading across a migration is not supported — take a
-backup before upgrading.
+Take a backup, then pull and replace the running container:
+
+```sh
+docker compose pull
+docker compose up -d --remove-orphans
+```
+
+Database migrations are embedded and run automatically on startup. To upgrade to a
+specific release, change `HOLDFAST_VERSION` in `.env` first. Downgrading across a
+migration is not supported.
+
+## Publishing a release
+
+Maintainers publish a release by pushing a semantic version tag:
+
+```sh
+git tag v1.2.0
+git push origin v1.2.0
+```
+
+The release workflow builds `linux/amd64` and `linux/arm64` images, publishes the
+version and `latest` tags to GHCR, creates GitHub release notes, and attaches
+`compose.yaml` and `.env.example` for installation without a Git clone. The repository
+must allow GitHub Actions to write packages and contents. After the first publication,
+set the `holdfast` package visibility to **Public** in GitHub's package settings so
+users can pull it without registry credentials.
 
 ## Verifying an image
 

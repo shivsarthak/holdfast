@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"io"
+	"mime"
 	"net/http"
 	"net/url"
 	"os"
@@ -106,6 +107,56 @@ WHERE id = ? AND user_id = ? AND folder_id = ?`,
 	assertFileBytes(t, firstPath, body)
 	assertFileBytes(t, filepath.Join(h.DataDir, "files", alice.ID, "report (1).pdf"), secondBody)
 	assertDownloadBytes(t, h, "/api/files/"+secondFileID+"/download", aliceCookie, secondBody)
+}
+
+func TestDownloadDispositionHardening(t *testing.T) {
+	h := testutil.NewHarness(t)
+	bootstrapAdmin(t, h)
+	adminCookie := loginUser(t, h, "admin", "correct horse battery staple")
+	alice := createUser(t, h, adminCookie, "alice", "alice password")
+	aliceCookie := loginUser(t, h, "alice", "alice password")
+
+	cases := []struct {
+		name            string
+		fileName        string
+		contentType     string
+		wantInlineHonor bool
+	}{
+		{"html forced to attachment", "evil.html", "text/html", false},
+		{"svg forced to attachment", "evil.svg", "image/svg+xml", false},
+		{"png stays inline", "photo.png", "image/png", true},
+		{"pdf stays inline", "report.pdf", "application/pdf", true},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			body := []byte("<script>alert(1)</script>")
+			location := createTusUpload(t, h, alice.RootFolderID, tc.fileName, tc.contentType, int64(len(body)), aliceCookie)
+			resp := patchTusUpload(t, location, 0, body, aliceCookie)
+			resp.Body.Close()
+			fileID := resp.Header.Get("Holdfast-File-ID")
+			if fileID == "" {
+				t.Fatalf("upload did not complete")
+			}
+
+			resp = getWithCookie(t, h, "/api/files/"+fileID+"/download?disposition=inline", aliceCookie)
+			defer resp.Body.Close()
+			if got := resp.Header.Get("X-Content-Type-Options"); got != "nosniff" {
+				t.Fatalf("X-Content-Type-Options = %q, want nosniff", got)
+			}
+			disposition, _, err := mime.ParseMediaType(resp.Header.Get("Content-Disposition"))
+			if err != nil {
+				t.Fatalf("parse Content-Disposition %q: %v", resp.Header.Get("Content-Disposition"), err)
+			}
+			wantDisposition := "attachment"
+			if tc.wantInlineHonor {
+				wantDisposition = "inline"
+			}
+			if disposition != wantDisposition {
+				t.Fatalf("Content-Disposition = %q, want %q for %s", disposition, wantDisposition, tc.contentType)
+			}
+		})
+	}
 }
 
 func TestUserCannotUploadIntoOrDownloadFromAnotherUsersTree(t *testing.T) {

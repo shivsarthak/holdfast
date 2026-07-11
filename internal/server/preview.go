@@ -149,6 +149,7 @@ func (a *App) servePreviewAsset(w http.ResponseWriter, r *http.Request, asset Pr
 		name = filepath.Base(asset.Path)
 	}
 	w.Header().Set("Content-Type", contentType)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Length", strconv.FormatInt(stat.Size(), 10))
 	w.Header().Set("Content-Disposition", mime.FormatMediaType("inline", map[string]string{"filename": name}))
 	w.Header().Set("Cache-Control", "private, max-age=3600")

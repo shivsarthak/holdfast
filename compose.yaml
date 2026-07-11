@@ -1,25 +1,21 @@
-# Docker Compose example for Holdfast.
-#
+# Production deployment for Holdfast. Copy .env.example to .env, then run:
 #   docker compose up -d
-#
-# Persists all state (database, files, trash, previews) in the named volume.
-# For any deployment reachable beyond localhost, set HOLDFAST_PUBLIC_BASE_URL
-# to the exact URL users open in their browsers (normally an HTTPS origin
-# behind a reverse proxy — see docs/deployment.md).
 
 services:
   holdfast:
-    build: .
+    image: ghcr.io/shivsarthak/holdfast:${HOLDFAST_VERSION:-latest}
     container_name: holdfast
     restart: unless-stopped
     ports:
-      - '8080:8080'
+      - '${HOLDFAST_PORT:-8080}:8080'
     volumes:
       - holdfast-data:/data
     environment:
-      # HOLDFAST_PUBLIC_BASE_URL: https://files.example.com
-      # HOLDFAST_TRASH_RETENTION: 720h
       HOLDFAST_DATA_DIR: /data
+      HOLDFAST_PUBLIC_BASE_URL: ${HOLDFAST_PUBLIC_BASE_URL:-http://localhost:8080}
+      HOLDFAST_TRASH_RETENTION: ${HOLDFAST_TRASH_RETENTION:-720h}
+      HOLDFAST_TRASH_PURGE_INTERVAL: ${HOLDFAST_TRASH_PURGE_INTERVAL:-1h}
+      HOLDFAST_RECONCILE_INTERVAL: ${HOLDFAST_RECONCILE_INTERVAL:-1h}
     healthcheck:
       test: ['CMD-SHELL', 'wget -qO- http://127.0.0.1:8080/healthz || exit 1']
       interval: 30s

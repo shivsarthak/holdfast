@@ -25,7 +25,14 @@ type App struct {
 
 	reconcileMu       sync.Mutex
 	reconcileHashFile hashFileFunc
+
+	// passwordHashGate bounds how many Argon2id derivations run at once. Each
+	// costs ~64 MB, and the login/bootstrap endpoints are unauthenticated, so
+	// without a cap a flood of requests is a cheap memory-exhaustion DoS.
+	passwordHashGate chan struct{}
 }
+
+const maxConcurrentPasswordHashes = 4
 
 func New(cfg config.Config, database *sql.DB) *App {
 	ctx, cancel := context.WithCancel(context.Background())
@@ -36,6 +43,8 @@ func New(cfg config.Config, database *sql.DB) *App {
 		ctx:       ctx,
 		cancel:    cancel,
 		previewer: NewDiskPreviewer(cfg.DataDir),
+
+		passwordHashGate: make(chan struct{}, maxConcurrentPasswordHashes),
 	}
 	app.reconcileHashFile = defaultHashFile
 	app.routes()
@@ -52,7 +61,20 @@ func (a *App) Close() {
 }
 
 func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	setSecurityHeaders(w)
 	a.mux.ServeHTTP(w, normalizeForwardedRequest(r))
+}
+
+// setSecurityHeaders applies conservative, app-wide response hardening. It
+// avoids a strict Content-Security-Policy (which would need to be tuned against
+// the SvelteKit bundle's inline styles) and sticks to headers that are safe for
+// every response: block content sniffing, keep framing same-origin, and never
+// leak share-link tokens (which travel in the URL path) via the Referer header.
+func setSecurityHeaders(w http.ResponseWriter) {
+	header := w.Header()
+	header.Set("X-Content-Type-Options", "nosniff")
+	header.Set("X-Frame-Options", "SAMEORIGIN")
+	header.Set("Referrer-Policy", "no-referrer")
 }
 
 func (a *App) Handle(pattern string, handler http.Handler) {

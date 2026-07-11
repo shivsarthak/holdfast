@@ -1,3 +1,5 @@
+<img src=".github/icon.png" width="96" alt="Holdfast icon" />
+
 # Holdfast
 
 **Dropbox-simple file storage you can self-host in minutes — and that stays fast even
@@ -33,28 +35,30 @@ and a directory on disk.
 
 ### Docker (recommended)
 
-```sh
-docker build -t holdfast .
-docker run --name holdfast -p 8080:8080 -v holdfast-data:/data holdfast
-```
-
-Or with Docker Compose, using the [`compose.yaml`](compose.yaml) at the repository
-root:
+Create a directory and download the two deployment files from the latest release:
 
 ```sh
+mkdir holdfast && cd holdfast
+curl -LO https://github.com/shivsarthak/holdfast/releases/latest/download/compose.yaml
+curl -L https://github.com/shivsarthak/holdfast/releases/latest/download/.env.example -o .env
 docker compose up -d
 ```
 
 Open <http://localhost:8080> and create the admin account. The named volume persists
 the database, files, trash, and preview cache across container replacements.
 
-For anything reachable beyond localhost, set the public URL so share links and secure
-cookies are correct:
+To update later:
 
 ```sh
-docker run --name holdfast -p 8080:8080 -v holdfast-data:/data \
-  -e HOLDFAST_PUBLIC_BASE_URL=https://files.example.com \
-  holdfast
+docker compose pull
+docker compose up -d --remove-orphans
+```
+
+For anything reachable beyond localhost, edit `.env` and set the public URL to the
+HTTPS address users open:
+
+```dotenv
+HOLDFAST_PUBLIC_BASE_URL=https://files.example.com
 ```
 
 ### Single binary

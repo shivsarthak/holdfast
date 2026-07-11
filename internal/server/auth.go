@@ -101,13 +101,34 @@ func (a *App) handleBootstrapStatus(w http.ResponseWriter, r *http.Request) {
 	respondJSON(w, http.StatusOK, map[string]bool{"required": false})
 }
 
+// acquirePasswordHashSlot blocks until a slot is free on the app-wide Argon2id
+// concurrency cap (or the request is cancelled), then returns a release func the
+// caller must defer. A nil gate (App built without New) is unbounded.
+func (a *App) acquirePasswordHashSlot(ctx context.Context) (func(), error) {
+	if a.passwordHashGate == nil {
+		return func() {}, nil
+	}
+	select {
+	case a.passwordHashGate <- struct{}{}:
+		return func() { <-a.passwordHashGate }, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
 func (a *App) handleBootstrap(w http.ResponseWriter, r *http.Request) {
 	creds, ok := decodeCredentials(w, r)
 	if !ok {
 		return
 	}
 
+	release, err := a.acquirePasswordHashSlot(r.Context())
+	if err != nil {
+		respondError(w, http.StatusServiceUnavailable, "server busy")
+		return
+	}
 	passwordHash, err := hashPassword(creds.Password, defaultArgon2idParams)
+	release()
 	if err != nil {
 		respondError(w, http.StatusInternalServerError, "hash password")
 		return
@@ -189,7 +210,13 @@ WHERE username_normalized = ?`,
 		return
 	}
 
+	release, err := a.acquirePasswordHashSlot(r.Context())
+	if err != nil {
+		respondError(w, http.StatusServiceUnavailable, "server busy")
+		return
+	}
 	passwordMatches, err := verifyPassword(creds.Password, passwordHash)
+	release()
 	if err != nil || !passwordMatches {
 		respondError(w, http.StatusUnauthorized, "invalid username or password")
 		return
@@ -305,7 +332,13 @@ func (a *App) handleCreateUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	release, err := a.acquirePasswordHashSlot(r.Context())
+	if err != nil {
+		respondError(w, http.StatusServiceUnavailable, "server busy")
+		return
+	}
 	passwordHash, err := hashPassword(creds.Password, defaultArgon2idParams)
+	release()
 	if err != nil {
 		respondError(w, http.StatusInternalServerError, "hash password")
 		return
