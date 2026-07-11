@@ -27,18 +27,38 @@
 	let submitting = $state(false);
 	let formError = $state<string | null>(null);
 	let inputRef = $state<HTMLInputElement | null>(null);
+	// Identity of the target the field is currently seeded for. Guards the seed
+	// effect so acquiring `inputRef` (or any other re-run) can't re-seed and
+	// clobber what the user has already typed.
+	let seededFor = $state<string | null>(null);
 
 	const open = $derived(target !== null);
 	const currentName = $derived(
 		target === null ? '' : target.type === 'file' ? target.file.name : target.folder.name
 	);
+	const targetKey = $derived(
+		target === null
+			? null
+			: target.type === 'file'
+				? `file:${target.file.id}`
+				: `folder:${target.folder.id}`
+	);
 	const unchanged = $derived(name.trim() === currentName);
 
-	// Seed the field each time a new target opens the dialog, then select the
-	// editable part: the whole name for folders, the basename for files.
+	// Seed the field once each time a new target opens the dialog, then select
+	// the editable part: the whole name for folders, the basename for files.
+	// Keyed to the target's identity — not to `inputRef` — so the ref binding
+	// landing after mount doesn't reset a value already typed into the field.
 	$effect(() => {
 		const item = target;
-		if (item === null) return;
+		const key = targetKey;
+		// Reset the guard on close so reopening the same item re-seeds it.
+		if (item === null || key === null) {
+			seededFor = null;
+			return;
+		}
+		if (key === seededFor) return;
+		seededFor = key;
 		name = currentName;
 		formError = null;
 		const input = inputRef;
