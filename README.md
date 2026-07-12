@@ -13,10 +13,11 @@
 
 </div>
 
-Holdfast is a self-hosted file storage service that ships as a single Docker image or a
-single static binary. Upload, browse, organize, and share files through a fast web
-dashboard. No external database, no object store, no cloud dependencies — just SQLite
-and a directory on disk.
+Holdfast is a self-hosted file storage service you run as a single Docker image (or
+build yourself into a single static binary). Upload, browse, organize, and share files
+through a fast, browser-first web dashboard — no desktop app, no sync client, nothing
+to install on your machine. No external database, no object store, no cloud
+dependencies — just SQLite and a directory on disk.
 
 <div align="center">
 <img src=".github/screenshots/home-light.png" alt="Holdfast dashboard — grid view with image thumbnails" width="100%" />
@@ -40,6 +41,25 @@ and a directory on disk.
 - ⚠️ **Do not use Holdfast as the only place you store important files.**
 - ⚠️ Always follow the [3-2-1 backup plan](https://www.backblaze.com/blog/the-3-2-1-backup-strategy/)
   for data you care about!
+
+## Is Holdfast for you?
+
+**For you if:**
+
+- You want a Dropbox-like web dashboard for files, self-hosted, with no monthly fee.
+- You're comfortable running a Docker container (or a Go binary) on a home server, NAS,
+  or VPS you control.
+- You mainly upload, browse, and share files through the browser — on desktop or
+  mobile web.
+- You're fine tolerating an early-stage project and keeping real backups.
+
+**Not for you if:**
+
+- You need a desktop or mobile app that keeps a local folder in sync with the server —
+  Holdfast has no sync client, and none is planned (see [Non-goals](#non-goals-v1)).
+- You need real-time collaborative editing, groupware, or federation.
+- You need this to be rock-solid today — the project is under active development and
+  the API/schema can still change between releases.
 
 ## Features
 
@@ -143,7 +163,8 @@ Compose resolves `./data` relative to the directory containing `compose.yaml`.
 
 ### Single binary
 
-Requires Go 1.24+, Node.js 24, and pnpm 10 to build:
+There's no prebuilt binary download — releases currently only publish the container
+image. Build one yourself; requires Go 1.24+, Node.js 24, and pnpm 10:
 
 ```sh
 make build

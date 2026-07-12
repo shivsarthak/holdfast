@@ -1,7 +1,8 @@
 # Deployment
 
 Holdfast ships as a single Docker image (the recommended distribution, with full
-preview support) or a single static binary. Both serve plain HTTP; put a
+preview support and the only one published as a release artifact) or a single static
+binary you build yourself with `make build`. Both serve plain HTTP; put a
 TLS-terminating reverse proxy in front for production.
 
 ## Docker
