@@ -13,6 +13,7 @@
 	import CopyIcon from '@lucide/svelte/icons/copy';
 	import CheckIcon from '@lucide/svelte/icons/check';
 	import PlusIcon from '@lucide/svelte/icons/plus';
+	import LockIcon from '@lucide/svelte/icons/lock';
 
 	// Page-level share dialog: opened by setting `target`, closed by clearing it.
 	// Lists the target's active Share Links (anyone with a link can read and
@@ -34,6 +35,7 @@
 	let loadError = $state<string | null>(null);
 	let creating = $state(false);
 	let newLabel = $state('');
+	let newPassword = $state('');
 	let copiedId = $state<string | null>(null);
 	let copiedTimer: ReturnType<typeof setTimeout> | null = null;
 	let revokeTarget = $state<ShareLink | null>(null);
@@ -51,6 +53,7 @@
 		loadError = null;
 		copiedId = null;
 		newLabel = '';
+		newPassword = '';
 		if (item === null) return;
 		load(item);
 	});
@@ -92,14 +95,16 @@
 		if (!item || creating) return;
 		creating = true;
 		const label = newLabel.trim();
+		const password = newPassword;
 		try {
 			const { share_link } =
 				item.type === 'file'
-					? await api.createFileShareLink(item.file.id, label)
-					: await api.createFolderShareLink(item.folder.id, label);
+					? await api.createFileShareLink(item.file.id, label, password)
+					: await api.createFolderShareLink(item.folder.id, label, password);
 			if (target === item) {
 				links = [share_link, ...(links ?? [])];
 				newLabel = '';
+				newPassword = '';
 			}
 			onchanged?.();
 			// Copy right away — creating a link almost always means sending it.
@@ -213,8 +218,13 @@
 									<Link2OffIcon />
 								</Button>
 							</div>
-							<p class="text-muted-foreground font-mono text-[10.5px]">
+							<p class="text-muted-foreground flex items-center gap-1.5 font-mono text-[10.5px]">
 								Created {formatDate(link.created_at)}
+								{#if link.password_protected}
+									<span class="inline-flex items-center gap-1" title="Password protected">
+										· <LockIcon class="size-3" aria-hidden="true" /> Password protected
+									</span>
+								{/if}
 							</p>
 						</li>
 					{/each}
@@ -224,30 +234,42 @@
 
 		<Dialog.Footer>
 			<!-- The label is an owner-facing note to tell links apart ("Design team",
-			     "Client review"); visitors never see it. Optional — plain Enter or
-			     the button creates the link either way. -->
-			<form onsubmit={create} class="flex w-full items-center gap-2">
+			     "Client review"); visitors never see it. The password is what
+			     visitors must enter before the link resolves. Both optional —
+			     plain Enter or the button creates the link either way. -->
+			<form onsubmit={create} class="flex w-full flex-col gap-2">
 				<Input
 					bind:value={newLabel}
 					maxlength={120}
 					placeholder="Label for the new link (optional)"
 					aria-label="Label for the new link"
 					disabled={creating || links === null || !!loadError}
-					class="flex-1"
 				/>
-				<Button
-					type="submit"
-					variant={links !== null && links.length > 0 ? 'outline' : 'default'}
-					disabled={creating || links === null || !!loadError}
-					class="shrink-0"
-				>
-					{#if creating}
-						<Spinner data-icon="inline-start" />
-					{:else}
-						<PlusIcon data-icon="inline-start" />
-					{/if}
-					Create link
-				</Button>
+				<div class="flex w-full items-center gap-2">
+					<Input
+						bind:value={newPassword}
+						type="password"
+						maxlength={128}
+						autocomplete="new-password"
+						placeholder="Password visitors must enter (optional)"
+						aria-label="Password for the new link"
+						disabled={creating || links === null || !!loadError}
+						class="flex-1"
+					/>
+					<Button
+						type="submit"
+						variant={links !== null && links.length > 0 ? 'outline' : 'default'}
+						disabled={creating || links === null || !!loadError}
+						class="shrink-0"
+					>
+						{#if creating}
+							<Spinner data-icon="inline-start" />
+						{:else}
+							<PlusIcon data-icon="inline-start" />
+						{/if}
+						Create link
+					</Button>
+				</div>
 			</form>
 		</Dialog.Footer>
 	</Dialog.Content>

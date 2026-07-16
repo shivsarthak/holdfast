@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"crypto/subtle"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -20,6 +21,13 @@ const (
 
 	// Labels are a short human note ("For the design team"), not prose.
 	shareLinkLabelMaxChars = 120
+
+	// Passwords are typed by visitors, not generated; the cap only guards
+	// against abusive payloads reaching Argon2id.
+	shareLinkPasswordMaxChars = 128
+
+	// Per-link unlock cookies: holdfast_share_unlock_<link id>.
+	shareUnlockCookiePrefix = "holdfast_share_unlock_"
 )
 
 type shareLinkRecord struct {
@@ -30,33 +38,49 @@ type shareLinkRecord struct {
 	Token      string
 	Label      string
 	CreatedAt  string
+	// Argon2id hash of the link's password; empty for open links.
+	PasswordHash string
 }
 
 type shareLinkResponse struct {
-	ID         string `json:"id"`
-	TargetType string `json:"target_type"`
-	TargetID   string `json:"target_id"`
-	URL        string `json:"url"`
-	Label      string `json:"label"`
-	CreatedAt  string `json:"created_at"`
+	ID                string `json:"id"`
+	TargetType        string `json:"target_type"`
+	TargetID          string `json:"target_id"`
+	URL               string `json:"url"`
+	Label             string `json:"label"`
+	CreatedAt         string `json:"created_at"`
+	PasswordProtected bool   `json:"password_protected"`
 }
 
 type createShareLinkRequest struct {
 	Label string `json:"label"`
+	// Optional: when set, visitors must enter this password before the link
+	// resolves. Only its Argon2id hash is stored.
+	Password string `json:"password"`
+}
+
+type setShareLinkPasswordRequest struct {
+	// Empty removes the password; anything else replaces it.
+	Password string `json:"password"`
+}
+
+type unlockShareLinkRequest struct {
+	Password string `json:"password"`
 }
 
 // A Share Link as seen by its owner on the "Shared" overview: joined with the
 // target so the UI can show what the link points at, and whether the target is
 // currently available (a trashed target keeps the link but answers 410).
 type ownedShareLinkResponse struct {
-	ID              string `json:"id"`
-	TargetType      string `json:"target_type"`
-	TargetID        string `json:"target_id"`
-	URL             string `json:"url"`
-	Label           string `json:"label"`
-	CreatedAt       string `json:"created_at"`
-	TargetName      string `json:"target_name"`
-	TargetAvailable bool   `json:"target_available"`
+	ID                string `json:"id"`
+	TargetType        string `json:"target_type"`
+	TargetID          string `json:"target_id"`
+	URL               string `json:"url"`
+	Label             string `json:"label"`
+	CreatedAt         string `json:"created_at"`
+	PasswordProtected bool   `json:"password_protected"`
+	TargetName        string `json:"target_name"`
+	TargetAvailable   bool   `json:"target_available"`
 }
 
 type sharedFolder struct {
@@ -118,8 +142,12 @@ func (a *App) handleCreateShareLink(w http.ResponseWriter, r *http.Request, targ
 		respondError(w, http.StatusBadRequest, "label is too long")
 		return
 	}
+	passwordHash, ok := a.hashShareLinkPassword(w, r, createRequest.Password)
+	if !ok {
+		return
+	}
 
-	link, token, err := a.createShareLink(r.Context(), currentUser.ID, targetType, targetID, label)
+	link, token, err := a.createShareLink(r.Context(), currentUser.ID, targetType, targetID, label, passwordHash)
 	if err == sql.ErrNoRows {
 		respondError(w, http.StatusNotFound, targetType+" not found")
 		return
@@ -130,13 +158,39 @@ func (a *App) handleCreateShareLink(w http.ResponseWriter, r *http.Request, targ
 	}
 
 	respondJSON(w, http.StatusCreated, map[string]shareLinkResponse{"share_link": {
-		ID:         link.ID,
-		TargetType: link.TargetType,
-		TargetID:   link.TargetID,
-		URL:        a.shareLinkURL(r, token),
-		Label:      link.Label,
-		CreatedAt:  link.CreatedAt,
+		ID:                link.ID,
+		TargetType:        link.TargetType,
+		TargetID:          link.TargetID,
+		URL:               a.shareLinkURL(r, token),
+		Label:             link.Label,
+		CreatedAt:         link.CreatedAt,
+		PasswordProtected: link.PasswordHash != "",
 	}})
+}
+
+// hashShareLinkPassword validates and hashes an owner-supplied link password,
+// writing the error response itself when it returns ok=false. An empty
+// password is valid and hashes to "" (an open link).
+func (a *App) hashShareLinkPassword(w http.ResponseWriter, r *http.Request, password string) (string, bool) {
+	if password == "" {
+		return "", true
+	}
+	if utf8.RuneCountInString(password) > shareLinkPasswordMaxChars {
+		respondError(w, http.StatusBadRequest, "password is too long")
+		return "", false
+	}
+	release, err := a.acquirePasswordHashSlot(r.Context())
+	if err != nil {
+		respondError(w, http.StatusServiceUnavailable, "server busy")
+		return "", false
+	}
+	passwordHash, err := hashPassword(password, defaultArgon2idParams)
+	release()
+	if err != nil {
+		respondError(w, http.StatusInternalServerError, "hash password")
+		return "", false
+	}
+	return passwordHash, true
 }
 
 func (a *App) handleListFileShareLinks(w http.ResponseWriter, r *http.Request) {
@@ -175,12 +229,13 @@ func (a *App) handleListShareLinks(w http.ResponseWriter, r *http.Request, targe
 			linkURL = a.shareLinkURL(r, link.Token)
 		}
 		response = append(response, shareLinkResponse{
-			ID:         link.ID,
-			TargetType: link.TargetType,
-			TargetID:   link.TargetID,
-			URL:        linkURL,
-			Label:      link.Label,
-			CreatedAt:  link.CreatedAt,
+			ID:                link.ID,
+			TargetType:        link.TargetType,
+			TargetID:          link.TargetID,
+			URL:               linkURL,
+			Label:             link.Label,
+			CreatedAt:         link.CreatedAt,
+			PasswordProtected: link.PasswordHash != "",
 		})
 	}
 	respondJSON(w, http.StatusOK, map[string][]shareLinkResponse{"share_links": response})
@@ -195,6 +250,7 @@ func (a *App) handleListAllShareLinks(w http.ResponseWriter, r *http.Request) {
 
 	rows, err := a.db.QueryContext(r.Context(), `
 SELECT sl.id, sl.target_type, sl.target_id, COALESCE(sl.token, ''), sl.label, sl.created_at,
+	sl.password_hash IS NOT NULL,
 	COALESCE(f.name, fo.name, ''),
 	CASE
 		WHEN sl.target_type = 'file' THEN f.id IS NOT NULL AND f.deleted_at IS NULL
@@ -217,7 +273,7 @@ ORDER BY sl.created_at DESC, sl.id DESC`,
 		var link ownedShareLinkResponse
 		var token string
 		if err := rows.Scan(&link.ID, &link.TargetType, &link.TargetID, &token, &link.Label, &link.CreatedAt,
-			&link.TargetName, &link.TargetAvailable); err != nil {
+			&link.PasswordProtected, &link.TargetName, &link.TargetAvailable); err != nil {
 			respondError(w, http.StatusInternalServerError, "list share links")
 			return
 		}
@@ -267,7 +323,62 @@ WHERE id = ? AND user_id = ? AND revoked_at IS NULL`,
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func (a *App) handleResolveShareLink(w http.ResponseWriter, r *http.Request) {
+// handleSetShareLinkPassword lets the owner add, change, or remove a link's
+// password after creation. An empty password clears it (the link becomes an
+// open link again). Either way the stored hash changes or disappears, which
+// invalidates every visitor's unlock cookie for the old password.
+func (a *App) handleSetShareLinkPassword(w http.ResponseWriter, r *http.Request) {
+	currentUser, ok := userFromContext(r.Context())
+	if !ok {
+		respondError(w, http.StatusUnauthorized, "authentication required")
+		return
+	}
+	linkID := strings.TrimSpace(r.PathValue("id"))
+	if linkID == "" {
+		respondError(w, http.StatusNotFound, "share link not found")
+		return
+	}
+
+	var setRequest setShareLinkPasswordRequest
+	decoder := json.NewDecoder(r.Body)
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&setRequest); err != nil {
+		respondError(w, http.StatusBadRequest, "invalid json")
+		return
+	}
+	passwordHash, ok := a.hashShareLinkPassword(w, r, setRequest.Password)
+	if !ok {
+		return
+	}
+	storedHash := sql.NullString{String: passwordHash, Valid: passwordHash != ""}
+
+	result, err := a.db.ExecContext(r.Context(), `
+UPDATE share_links
+SET password_hash = ?
+WHERE id = ? AND user_id = ? AND revoked_at IS NULL`,
+		storedHash, linkID, currentUser.ID)
+	if err != nil {
+		respondError(w, http.StatusInternalServerError, "set share link password")
+		return
+	}
+	rowsAffected, err := result.RowsAffected()
+	if err != nil {
+		respondError(w, http.StatusInternalServerError, "set share link password")
+		return
+	}
+	if rowsAffected != 1 {
+		respondError(w, http.StatusNotFound, "share link not found")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// handleUnlockShareLink trades a correct password for a per-link unlock
+// cookie. The cookie value is derived from the stored hash, so it needs no
+// server-side state and stops matching the moment the owner changes or
+// removes the password. Plain downloads (<a href>, <img src>) carry it
+// automatically, which is why this is a cookie and not a header.
+func (a *App) handleUnlockShareLink(w http.ResponseWriter, r *http.Request) {
 	link, err := a.readShareLinkByToken(r.Context(), strings.TrimSpace(r.PathValue("token")))
 	if err == sql.ErrNoRows {
 		respondError(w, http.StatusNotFound, "share link not found")
@@ -275,6 +386,101 @@ func (a *App) handleResolveShareLink(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		respondError(w, http.StatusInternalServerError, "read share link")
+		return
+	}
+	if link.PasswordHash == "" {
+		// Nothing to unlock — the link is open.
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+
+	var unlockRequest unlockShareLinkRequest
+	decoder := json.NewDecoder(r.Body)
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&unlockRequest); err != nil || unlockRequest.Password == "" {
+		respondError(w, http.StatusBadRequest, "password is required")
+		return
+	}
+
+	release, err := a.acquirePasswordHashSlot(r.Context())
+	if err != nil {
+		respondError(w, http.StatusServiceUnavailable, "server busy")
+		return
+	}
+	passwordMatches, err := verifyPassword(unlockRequest.Password, link.PasswordHash)
+	release()
+	if err != nil || !passwordMatches {
+		respondError(w, http.StatusUnauthorized, "incorrect password")
+		return
+	}
+
+	http.SetCookie(w, shareUnlockCookie(link))
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func shareUnlockCookieName(linkID string) string {
+	return shareUnlockCookiePrefix + linkID
+}
+
+// shareUnlockProof is the unlock cookie's value: a digest bound to both the
+// link and its current password hash. Knowing the link token is not enough to
+// forge it, and rotating the password rotates the proof.
+func shareUnlockProof(link shareLinkRecord) string {
+	return hashSessionToken("share-unlock:" + link.ID + ":" + link.PasswordHash)
+}
+
+// shareUnlockCookie mirrors the session cookie's hardening but is scoped to
+// the share API prefix and lives only for the browser session — a shared
+// machine should not stay unlocked indefinitely.
+func shareUnlockCookie(link shareLinkRecord) *http.Cookie {
+	return &http.Cookie{
+		Name:     shareUnlockCookieName(link.ID),
+		Value:    shareUnlockProof(link),
+		Path:     "/api/share-links",
+		HttpOnly: true,
+		Secure:   true,
+		SameSite: http.SameSiteLaxMode,
+	}
+}
+
+// shareLinkUnlocked reports whether the request may pass the password gate:
+// either the link has no password, or the visitor's unlock cookie proves a
+// prior successful POST /unlock against the current password.
+func (a *App) shareLinkUnlocked(r *http.Request, link shareLinkRecord) bool {
+	if link.PasswordHash == "" {
+		return true
+	}
+	cookie, err := r.Cookie(shareUnlockCookieName(link.ID))
+	if err != nil || cookie.Value == "" {
+		return false
+	}
+	return subtle.ConstantTimeCompare([]byte(cookie.Value), []byte(shareUnlockProof(link))) == 1
+}
+
+// readAuthorizedShareLink resolves {token} and enforces the password gate,
+// writing the error response itself when ok=false. Every anonymous share
+// endpoint authorizes through this single path so the gate cannot be missed.
+// Status contract: 404 unknown/revoked token, 401 password required.
+func (a *App) readAuthorizedShareLink(w http.ResponseWriter, r *http.Request) (shareLinkRecord, bool) {
+	link, err := a.readShareLinkByToken(r.Context(), strings.TrimSpace(r.PathValue("token")))
+	if err == sql.ErrNoRows {
+		respondError(w, http.StatusNotFound, "share link not found")
+		return shareLinkRecord{}, false
+	}
+	if err != nil {
+		respondError(w, http.StatusInternalServerError, "read share link")
+		return shareLinkRecord{}, false
+	}
+	if !a.shareLinkUnlocked(r, link) {
+		respondError(w, http.StatusUnauthorized, "password required")
+		return shareLinkRecord{}, false
+	}
+	return link, true
+}
+
+func (a *App) handleResolveShareLink(w http.ResponseWriter, r *http.Request) {
+	link, ok := a.readAuthorizedShareLink(w, r)
+	if !ok {
 		return
 	}
 
@@ -316,13 +522,8 @@ func (a *App) handleResolveShareLink(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) handleListSharedFolder(w http.ResponseWriter, r *http.Request) {
-	link, err := a.readShareLinkByToken(r.Context(), strings.TrimSpace(r.PathValue("token")))
-	if err == sql.ErrNoRows {
-		respondError(w, http.StatusNotFound, "share link not found")
-		return
-	}
-	if err != nil {
-		respondError(w, http.StatusInternalServerError, "read share link")
+	link, ok := a.readAuthorizedShareLink(w, r)
+	if !ok {
 		return
 	}
 	if link.TargetType != shareTargetFolder {
@@ -362,13 +563,8 @@ func (a *App) handleListSharedFolder(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) handleDownloadSharedLinkFile(w http.ResponseWriter, r *http.Request) {
-	link, err := a.readShareLinkByToken(r.Context(), strings.TrimSpace(r.PathValue("token")))
-	if err == sql.ErrNoRows {
-		respondError(w, http.StatusNotFound, "share link not found")
-		return
-	}
-	if err != nil {
-		respondError(w, http.StatusInternalServerError, "read share link")
+	link, ok := a.readAuthorizedShareLink(w, r)
+	if !ok {
 		return
 	}
 	if link.TargetType != shareTargetFile {
@@ -433,16 +629,12 @@ func (a *App) handleGetSharedFilePreview(w http.ResponseWriter, r *http.Request)
 // Every token-scoped per-file endpoint (download, preview) must authorize
 // through this single path so their access checks cannot drift apart.
 // Status contract: 404 for unknown/revoked links, out-of-scope files, and
-// missing files under a live folder link; 410 when the link is valid but its
-// target subtree is in the owner's Trash.
+// missing files under a live folder link; 401 when the link's password gate
+// is not passed; 410 when the link is valid but its target subtree is in the
+// owner's Trash.
 func (a *App) sharedScopedFileFromRequest(w http.ResponseWriter, r *http.Request) (fileRecord, string, bool) {
-	link, err := a.readShareLinkByToken(r.Context(), strings.TrimSpace(r.PathValue("token")))
-	if err == sql.ErrNoRows {
-		respondError(w, http.StatusNotFound, "share link not found")
-		return fileRecord{}, "", false
-	}
-	if err != nil {
-		respondError(w, http.StatusInternalServerError, "read share link")
+	link, ok := a.readAuthorizedShareLink(w, r)
+	if !ok {
 		return fileRecord{}, "", false
 	}
 
@@ -481,7 +673,7 @@ func (a *App) sharedScopedFileFromRequest(w http.ResponseWriter, r *http.Request
 	return file, path, true
 }
 
-func (a *App) createShareLink(ctx context.Context, userID, targetType, targetID, label string) (shareLinkRecord, string, error) {
+func (a *App) createShareLink(ctx context.Context, userID, targetType, targetID, label, passwordHash string) (shareLinkRecord, string, error) {
 	tx, err := a.db.BeginTx(ctx, nil)
 	if err != nil {
 		return shareLinkRecord{}, "", err
@@ -504,17 +696,19 @@ func (a *App) createShareLink(ctx context.Context, userID, targetType, targetID,
 	now := time.Now().UTC().Format(time.RFC3339Nano)
 	token := randomSessionToken()
 	link := shareLinkRecord{
-		ID:         randomID(),
-		UserID:     userID,
-		TargetType: targetType,
-		TargetID:   targetID,
-		Label:      label,
-		CreatedAt:  now,
+		ID:           randomID(),
+		UserID:       userID,
+		TargetType:   targetType,
+		TargetID:     targetID,
+		Label:        label,
+		CreatedAt:    now,
+		PasswordHash: passwordHash,
 	}
 	_, err = tx.ExecContext(ctx, `
-INSERT INTO share_links (id, user_id, target_type, target_id, token, token_hash, label, created_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		link.ID, link.UserID, link.TargetType, link.TargetID, token, hashSessionToken(token), link.Label, link.CreatedAt)
+INSERT INTO share_links (id, user_id, target_type, target_id, token, token_hash, label, created_at, password_hash)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		link.ID, link.UserID, link.TargetType, link.TargetID, token, hashSessionToken(token), link.Label, link.CreatedAt,
+		sql.NullString{String: passwordHash, Valid: passwordHash != ""})
 	if err != nil {
 		return shareLinkRecord{}, "", err
 	}
@@ -545,7 +739,7 @@ func (a *App) listShareLinks(ctx context.Context, userID, targetType, targetID s
 	}
 
 	rows, err := tx.QueryContext(ctx, `
-SELECT id, user_id, target_type, target_id, COALESCE(token, ''), label, created_at
+SELECT id, user_id, target_type, target_id, COALESCE(token, ''), label, created_at, COALESCE(password_hash, '')
 FROM share_links
 WHERE user_id = ? AND target_type = ? AND target_id = ? AND revoked_at IS NULL
 ORDER BY created_at DESC, id DESC`,
@@ -558,7 +752,7 @@ ORDER BY created_at DESC, id DESC`,
 	var links []shareLinkRecord
 	for rows.Next() {
 		var link shareLinkRecord
-		if err := rows.Scan(&link.ID, &link.UserID, &link.TargetType, &link.TargetID, &link.Token, &link.Label, &link.CreatedAt); err != nil {
+		if err := rows.Scan(&link.ID, &link.UserID, &link.TargetType, &link.TargetID, &link.Token, &link.Label, &link.CreatedAt, &link.PasswordHash); err != nil {
 			return nil, err
 		}
 		links = append(links, link)
@@ -607,11 +801,11 @@ func (a *App) readShareLinkByToken(ctx context.Context, token string) (shareLink
 	}
 	var link shareLinkRecord
 	err := a.db.QueryRowContext(ctx, `
-SELECT id, user_id, target_type, target_id, created_at
+SELECT id, user_id, target_type, target_id, created_at, COALESCE(password_hash, '')
 FROM share_links
 WHERE token_hash = ? AND revoked_at IS NULL`,
 		hashSessionToken(token),
-	).Scan(&link.ID, &link.UserID, &link.TargetType, &link.TargetID, &link.CreatedAt)
+	).Scan(&link.ID, &link.UserID, &link.TargetType, &link.TargetID, &link.CreatedAt, &link.PasswordHash)
 	return link, err
 }
 

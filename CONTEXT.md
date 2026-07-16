@@ -8,7 +8,8 @@ Explicitly NOT in scope for v1: background folder sync, desktop/native clients,
 calendar/contacts/groupware, plugin ecosystem, real-time collaborative editing,
 server-to-server federation, bulk/folder ZIP download (single-file download only in v1;
 a shared folder is browseable and its files download individually), anonymous upload /
-"drop box" links, storage-quota enforcement, and share-link expiry/password/download-limits.
+"drop box" links, storage-quota enforcement, and share-link expiry/download-limits
+(share-link passwords shipped post-v1; see the Share Link glossary entry).
 
 ## Stack (decided during planning)
 
@@ -61,8 +62,11 @@ row (no dedup in v1). Favorites/recents/details-panel are deferred.
 An anonymous, unlisted capability URL granting **read/download** access to a File or a
 Folder — possession of the link is the grant, so the token is long and unguessable.
 Points at the stable ID, so it survives renames/moves. The owner can **revoke** it at
-any time (the only protection in v1; expiry, password, and download limits are deferred).
-No recipient account required; anonymous upload/"drop box" is out of scope for v1.
+any time, and may optionally set a **password**: visitors must enter it before the
+link resolves (stored as an Argon2id hash; the owner can change or remove it later,
+which locks out anyone unlocked under the old password). Expiry and download limits
+are still deferred. No recipient account required; anonymous upload/"drop box" is
+out of scope for v1.
 
 ### Source of truth
 The **database** is authoritative for the file tree. The on-disk directory under

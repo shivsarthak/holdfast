@@ -3,13 +3,24 @@ import type { SharedFileResponse, SharedFolderResponse } from './types';
 
 // Anonymous Share Link access. Possession of the token IS the grant — these
 // endpoints need no session, so the public share page works signed out. The
-// backend answers 404 for unknown/revoked links and 410 when the link is live
-// but its target sits in the Trash; callers branch on ApiError.status.
+// backend answers 404 for unknown/revoked links, 410 when the link is live
+// but its target sits in the Trash, and 401 when the link is password
+// protected and not yet unlocked; callers branch on ApiError.status.
 
 export function resolveShareLink(
 	token: string
 ): Promise<SharedFileResponse | SharedFolderResponse> {
 	return request(`/api/share-links/${encodeURIComponent(token)}`);
+}
+
+/** Trade a password for the link's HttpOnly unlock cookie. Resolves on
+ * success; throws ApiError 401 for a wrong password. The cookie rides along
+ * on every later share request, including plain download/preview URLs. */
+export function unlockShareLink(token: string, password: string): Promise<void> {
+	return request(`/api/share-links/${encodeURIComponent(token)}/unlock`, {
+		method: 'POST',
+		body: { password }
+	});
 }
 
 export function listSharedFolder(
