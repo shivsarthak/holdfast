@@ -146,6 +146,8 @@ func (a *App) routes() {
 	a.mux.Handle("GET /api/share-links", a.requireAuth(http.HandlerFunc(a.handleListAllShareLinks)))
 	a.mux.Handle("GET /api/share-links/{token}", http.HandlerFunc(a.handleResolveShareLink))
 	a.mux.Handle("DELETE /api/share-links/{id}", a.requireAuth(http.HandlerFunc(a.handleRevokeShareLink)))
+	a.mux.Handle("PUT /api/share-links/{id}/password", a.requireAuth(http.HandlerFunc(a.handleSetShareLinkPassword)))
+	a.mux.Handle("POST /api/share-links/{token}/unlock", http.HandlerFunc(a.handleUnlockShareLink))
 	a.mux.Handle("GET /api/share-links/{token}/download", http.HandlerFunc(a.handleDownloadSharedLinkFile))
 	a.mux.Handle("GET /api/share-links/{token}/files/{id}/download", http.HandlerFunc(a.handleDownloadSharedFile))
 	a.mux.Handle("GET /api/share-links/{token}/files/{id}/preview", http.HandlerFunc(a.handleGetSharedFilePreview))

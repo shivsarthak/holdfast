@@ -100,21 +100,23 @@ export function fileInlineUrl(id: string): string {
 
 export function createFileShareLink(
 	fileId: string,
-	label = ''
+	label = '',
+	password = ''
 ): Promise<{ share_link: ShareLink }> {
 	return request(`/api/files/${encodeURIComponent(fileId)}/share-links`, {
 		method: 'POST',
-		body: { label }
+		body: { label, password }
 	});
 }
 
 export function createFolderShareLink(
 	folderId: string,
-	label = ''
+	label = '',
+	password = ''
 ): Promise<{ share_link: ShareLink }> {
 	return request(`/api/folders/${encodeURIComponent(folderId)}/share-links`, {
 		method: 'POST',
-		body: { label }
+		body: { label, password }
 	});
 }
 
@@ -133,4 +135,12 @@ export function listAllShareLinks(): Promise<{ share_links: OwnedShareLink[] }> 
 
 export function revokeShareLink(id: string): Promise<void> {
 	return request(`/api/share-links/${encodeURIComponent(id)}`, { method: 'DELETE' });
+}
+
+/** Set, change, or remove (empty string) a Share Link's password. */
+export function setShareLinkPassword(id: string, password: string): Promise<void> {
+	return request(`/api/share-links/${encodeURIComponent(id)}/password`, {
+		method: 'PUT',
+		body: { password }
+	});
 }

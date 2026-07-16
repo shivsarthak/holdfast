@@ -96,6 +96,8 @@ export interface ShareLink {
 	/** Optional owner-facing note ("For the design team"); never shown to visitors. */
 	label: string;
 	created_at: string;
+	/** True when visitors must enter a password before the link resolves. */
+	password_protected: boolean;
 }
 
 /**

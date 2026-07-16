@@ -98,9 +98,15 @@ async function openShareDialog(page: Page, itemName: string) {
 }
 
 /** Create a link in the open share dialog and return its token. */
-async function createLinkAndGrabToken(page: Page, itemName: string, label?: string) {
+async function createLinkAndGrabToken(
+	page: Page,
+	itemName: string,
+	label?: string,
+	password?: string
+) {
 	await expect(page.getByText('No links yet')).toBeVisible();
 	if (label) await page.getByLabel('Label for the new link').fill(label);
+	if (password) await page.getByLabel('Password for the new link').fill(password);
 	await page.getByRole('button', { name: 'Create link' }).click();
 	const urlField = page.getByLabel(`Share link for ${itemName}`);
 	await expect(urlField).toBeVisible();
@@ -290,6 +296,67 @@ test('shared page lists every active link, flags trashed targets, and revokes', 
 	await row.getByRole('button', { name: `Revoke link to ${fileName}` }).click();
 	await page.getByRole('alertdialog').getByRole('button', { name: 'Revoke link' }).click();
 	await expect(row).toBeHidden();
+});
+
+test('password share: visitor must unlock, owner can remove the password', async ({
+	page,
+	browser
+}) => {
+	await ensureSignedIn(page);
+
+	const stamp = Date.now();
+	const fileName = `secret-${stamp}.txt`;
+	const fileBody = 'password protected bytes';
+	const password = `hunter2-${stamp}`;
+	await uploadFile(page, fileName, fileBody);
+
+	// Create a protected link from the share dialog; the row flags it.
+	await openShareDialog(page, fileName);
+	const token = await createLinkAndGrabToken(page, fileName, undefined, password);
+	await expect(page.getByRole('dialog').getByText('Password protected')).toBeVisible();
+	await page.keyboard.press('Escape');
+
+	// The anonymous visitor hits the password gate, not the content.
+	const { context: anonContext, page: anon } = await anonymousPage(browser);
+	await anon.goto(`/share/${token}`);
+	await expect(anon.getByText('This link is password protected')).toBeVisible();
+	await expect(anon.getByRole('heading', { name: fileName })).toBeHidden();
+
+	// Direct API access is gated too — the token alone is not enough.
+	expect((await anonContext.request.get(`/api/share-links/${token}`)).status()).toBe(401);
+
+	// A wrong password stays on the gate with an honest error.
+	await anon.getByLabel('Share link password').fill('not the password');
+	await anon.getByRole('button', { name: 'Unlock' }).click();
+	await expect(anon.getByText(/That password isn’t right/)).toBeVisible();
+
+	// The right password unlocks the page and the download endpoints (the
+	// HttpOnly cookie rides along on the plain download URL).
+	await anon.getByLabel('Share link password').fill(password);
+	await anon.getByRole('button', { name: 'Unlock' }).click();
+	await expect(anon.getByRole('heading', { name: fileName })).toBeVisible();
+	const downloadHref = await anon.getByRole('link', { name: 'Download' }).getAttribute('href');
+	const download = await anonContext.request.get(downloadHref!);
+	expect(download.ok()).toBeTruthy();
+	expect((await download.body()).toString()).toBe(fileBody);
+
+	// The Shared overview badges the protected link; removing the password
+	// from its key dialog opens the link for everyone again.
+	await page.goto('/shared');
+	const row = page.getByRole('row').filter({ hasText: fileName });
+	await expect(row.getByText('Password', { exact: true })).toBeVisible();
+	await row.getByRole('button', { name: `Change or remove the password for ${fileName}` }).click();
+	await page.getByRole('dialog').getByRole('button', { name: 'Remove password' }).click();
+	await expect(page.getByText('Password removed')).toBeVisible();
+	await expect(row.getByText('Password', { exact: true })).toBeHidden();
+
+	// A brand-new visitor (no unlock cookie) now sees the file directly.
+	const { context: freshContext, page: fresh } = await anonymousPage(browser);
+	await fresh.goto(`/share/${token}`);
+	await expect(fresh.getByRole('heading', { name: fileName })).toBeVisible();
+
+	await anonContext.close();
+	await freshContext.close();
 });
 
 test('image share: anonymous visitor sees the thumbnail without a session', async ({

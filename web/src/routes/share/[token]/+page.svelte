@@ -16,7 +16,10 @@
 		type SharedFolderResponse
 	} from '$lib/api';
 	import { formatBytes } from '$lib/format';
+	import { Input } from '$lib/components/ui/input';
+	import { Spinner } from '$lib/components/ui/spinner';
 	import AnchorIcon from '@lucide/svelte/icons/anchor';
+	import LockIcon from '@lucide/svelte/icons/lock';
 	import FolderIcon from '@lucide/svelte/icons/folder';
 	import FolderOpenIcon from '@lucide/svelte/icons/folder-open';
 	import DownloadIcon from '@lucide/svelte/icons/download';
@@ -30,9 +33,11 @@
 	// with zero context — no app chrome, no dead ends, honest error states.
 	//
 	// Backend status contract: 404 = link unknown or revoked, 410 = link valid
-	// but its target is in the owner's Trash, anything else = trouble.
+	// but its target is in the owner's Trash, 401 = password protected and not
+	// yet unlocked, anything else = trouble.
 	type ViewState =
 		| { kind: 'loading' }
+		| { kind: 'locked' }
 		| { kind: 'file'; file: ListedFile; downloadUrl: string }
 		| { kind: 'folder'; root: SharedFolder; contents: SharedFolderResponse }
 		| { kind: 'not-found' }
@@ -90,13 +95,41 @@
 			);
 		} catch (error) {
 			if (seq !== loadSequence) return;
-			if (error instanceof ApiError && error.status === 410) view = { kind: 'unavailable' };
+			if (error instanceof ApiError && error.status === 401) view = { kind: 'locked' };
+			else if (error instanceof ApiError && error.status === 410) view = { kind: 'unavailable' };
 			else if (error instanceof ApiError && error.status === 404) view = { kind: 'not-found' };
 			else
 				view = {
 					kind: 'error',
 					message: error instanceof Error ? error.message : 'Something went wrong.'
 				};
+		}
+	}
+
+	// The password gate: a correct password sets an HttpOnly unlock cookie
+	// scoped to this link, after which every share request (including plain
+	// download and thumbnail URLs) passes; then the page just loads normally.
+	let unlockPassword = $state('');
+	let unlocking = $state(false);
+	let unlockError = $state<string | null>(null);
+
+	async function unlock(event: SubmitEvent) {
+		event.preventDefault();
+		if (unlocking || unlockPassword === '') return;
+		unlocking = true;
+		unlockError = null;
+		try {
+			await api.unlockShareLink(token, unlockPassword);
+			unlockPassword = '';
+			await load(token, folderParam);
+		} catch (error) {
+			if (error instanceof ApiError && error.status === 401) {
+				unlockError = 'That password isn’t right. Check it with whoever shared the link.';
+			} else {
+				unlockError = error instanceof Error ? error.message : 'Something went wrong.';
+			}
+		} finally {
+			unlocking = false;
 		}
 	}
 
@@ -206,6 +239,48 @@
 							<Skeleton class="ms-auto h-4 w-16" />
 						</div>
 					{/each}
+				</div>
+			</div>
+		{:else if view.kind === 'locked'}
+			<div class="flex flex-1 items-center justify-center">
+				<div class="flex w-full max-w-sm flex-col items-center gap-5 text-center">
+					<span
+						class="bg-secondary text-muted-foreground flex size-16 items-center justify-center rounded-[11px] border"
+					>
+						<LockIcon class="size-[26px]" />
+					</span>
+					<div class="flex flex-col gap-1.5">
+						<h1 class="text-lg font-bold">This link is password protected</h1>
+						<p class="text-muted-foreground text-sm text-balance">
+							Enter the password from whoever shared this link to view and download its contents.
+						</p>
+					</div>
+					<form onsubmit={unlock} class="flex w-full flex-col gap-3">
+						<Input
+							bind:value={unlockPassword}
+							type="password"
+							maxlength={128}
+							autocomplete="current-password"
+							placeholder="Password"
+							aria-label="Share link password"
+							aria-invalid={unlockError !== null}
+							disabled={unlocking}
+							class="bg-card"
+						/>
+						{#if unlockError}
+							<p class="text-destructive text-sm" role="alert">{unlockError}</p>
+						{/if}
+						<Button
+							type="submit"
+							disabled={unlocking || unlockPassword === ''}
+							class="bg-primary text-primary-foreground hover:bg-primary/90 h-9 w-full rounded-[9px] font-semibold"
+						>
+							{#if unlocking}
+								<Spinner data-icon="inline-start" />
+							{/if}
+							Unlock
+						</Button>
+					</form>
 				</div>
 			</div>
 		{:else if view.kind === 'file'}

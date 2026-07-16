@@ -21,12 +21,13 @@ type shareLinkCreatePayload struct {
 }
 
 type shareLinkPayload struct {
-	ID         string `json:"id"`
-	TargetType string `json:"target_type"`
-	TargetID   string `json:"target_id"`
-	URL        string `json:"url"`
-	Label      string `json:"label"`
-	CreatedAt  string `json:"created_at"`
+	ID                string `json:"id"`
+	TargetType        string `json:"target_type"`
+	TargetID          string `json:"target_id"`
+	URL               string `json:"url"`
+	Label             string `json:"label"`
+	CreatedAt         string `json:"created_at"`
+	PasswordProtected bool   `json:"password_protected"`
 }
 
 type sharedFilePayload struct {
@@ -293,14 +294,15 @@ func TestListShareLinksForFileAndFolder(t *testing.T) {
 }
 
 type ownedShareLinkPayload struct {
-	ID              string `json:"id"`
-	TargetType      string `json:"target_type"`
-	TargetID        string `json:"target_id"`
-	URL             string `json:"url"`
-	Label           string `json:"label"`
-	CreatedAt       string `json:"created_at"`
-	TargetName      string `json:"target_name"`
-	TargetAvailable bool   `json:"target_available"`
+	ID                string `json:"id"`
+	TargetType        string `json:"target_type"`
+	TargetID          string `json:"target_id"`
+	URL               string `json:"url"`
+	Label             string `json:"label"`
+	CreatedAt         string `json:"created_at"`
+	PasswordProtected bool   `json:"password_protected"`
+	TargetName        string `json:"target_name"`
+	TargetAvailable   bool   `json:"target_available"`
 }
 
 func TestFolderListingFlagsSharedChildren(t *testing.T) {

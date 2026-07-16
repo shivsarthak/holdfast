@@ -1,9 +1,11 @@
 <script lang="ts">
 	import * as Table from '$lib/components/ui/table';
 	import * as Empty from '$lib/components/ui/empty';
+	import * as Dialog from '$lib/components/ui/dialog';
 	import * as AlertDialog from '$lib/components/ui/alert-dialog';
 	import { Badge } from '$lib/components/ui/badge';
 	import { Button } from '$lib/components/ui/button';
+	import { Input } from '$lib/components/ui/input';
 	import { Skeleton } from '$lib/components/ui/skeleton';
 	import { Spinner } from '$lib/components/ui/spinner';
 	import { api, type OwnedShareLink } from '$lib/api';
@@ -16,6 +18,8 @@
 	import CheckIcon from '@lucide/svelte/icons/check';
 	import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
 	import Link2OffIcon from '@lucide/svelte/icons/link-2-off';
+	import LockIcon from '@lucide/svelte/icons/lock';
+	import KeyRoundIcon from '@lucide/svelte/icons/key-round';
 
 	// The owner's overview of everything shared publicly: every active Share
 	// Link, what it points at, and whether that target currently resolves (a
@@ -28,6 +32,9 @@
 	let copiedTimer: ReturnType<typeof setTimeout> | null = null;
 	let revokeTarget = $state<OwnedShareLink | null>(null);
 	let revoking = $state(false);
+	let passwordTarget = $state<OwnedShareLink | null>(null);
+	let passwordValue = $state('');
+	let passwordBusy = $state(false);
 
 	const isEmpty = $derived(links !== null && links.length === 0);
 
@@ -58,6 +65,48 @@
 		copiedId = link.id;
 		if (copiedTimer) clearTimeout(copiedTimer);
 		copiedTimer = setTimeout(() => (copiedId = null), 2000);
+	}
+
+	function openPasswordDialog(link: OwnedShareLink) {
+		passwordValue = '';
+		passwordTarget = link;
+	}
+
+	// Sets or replaces the password (removePassword clears it). Either way the
+	// backend invalidates every visitor's existing unlock for this link.
+	async function savePassword(event: SubmitEvent) {
+		event.preventDefault();
+		await applyPassword(passwordValue);
+	}
+
+	async function removePassword() {
+		await applyPassword('');
+	}
+
+	async function applyPassword(password: string) {
+		const link = passwordTarget;
+		if (!link || passwordBusy) return;
+		if (password === '' && !link.password_protected) {
+			toast.error('Enter a password first.');
+			return;
+		}
+		passwordBusy = true;
+		try {
+			await api.setShareLinkPassword(link.id, password);
+			links = (links ?? []).map((l) =>
+				l.id === link.id ? { ...l, password_protected: password !== '' } : l
+			);
+			passwordTarget = null;
+			toast.success(
+				password !== ''
+					? 'Password saved. Visitors must enter it to open this link.'
+					: 'Password removed. The link opens without one again.'
+			);
+		} catch (error) {
+			toast.error(error instanceof Error ? error.message : 'Could not update the password.');
+		} finally {
+			passwordBusy = false;
+		}
 	}
 
 	async function revoke() {
@@ -188,6 +237,15 @@
 												{:else}
 													<span class="truncate font-medium">{link.target_name}</span>
 												{/if}
+												{#if link.password_protected}
+													<Badge
+														variant="secondary"
+														class="text-muted-foreground h-[21px] shrink-0 gap-1 rounded-full px-2 text-[11px] font-semibold"
+													>
+														<LockIcon class="size-3" aria-hidden="true" />
+														Password
+													</Badge>
+												{/if}
 												{#if !link.target_available}
 													<Badge
 														variant="secondary"
@@ -253,6 +311,17 @@
 										</Button>
 										<Button
 											variant="ghost"
+											size="icon-sm"
+											class="border-input bg-card text-muted-foreground size-[29px] rounded-lg border"
+											aria-label={link.password_protected
+												? `Change or remove the password for ${link.target_name}`
+												: `Set a password for ${link.target_name}`}
+											onclick={() => openPasswordDialog(link)}
+										>
+											<KeyRoundIcon class="size-[15px]" />
+										</Button>
+										<Button
+											variant="ghost"
 											size="sm"
 											class="border-input bg-card text-destructive hover:text-destructive h-[29px] gap-2 rounded-lg border font-medium"
 											aria-label={`Revoke link to ${link.target_name}`}
@@ -271,6 +340,68 @@
 		</div>
 	{/if}
 </div>
+
+<Dialog.Root
+	open={passwordTarget !== null}
+	onOpenChange={(next) => {
+		if (!next) passwordTarget = null;
+	}}
+>
+	<Dialog.Content class="rounded-xl sm:max-w-md">
+		<Dialog.Header>
+			<Dialog.Title>
+				{passwordTarget?.password_protected ? 'Change password' : 'Set a password'}
+			</Dialog.Title>
+			<Dialog.Description>
+				{#if passwordTarget?.password_protected}
+					Visitors currently need a password to open “{passwordTarget?.target_name}”. Saving a new
+					one signs everyone out until they enter it; removing it makes the link open again.
+				{:else}
+					Anyone opening the link to “{passwordTarget?.target_name}” will have to enter this
+					password before they can browse or download.
+				{/if}
+			</Dialog.Description>
+		</Dialog.Header>
+		<form onsubmit={savePassword} class="flex flex-col gap-3 py-2">
+			<Input
+				bind:value={passwordValue}
+				type="password"
+				maxlength={128}
+				autocomplete="new-password"
+				placeholder={passwordTarget?.password_protected ? 'New password' : 'Password'}
+				aria-label="Share link password"
+				disabled={passwordBusy}
+			/>
+			<div class="flex items-center justify-end gap-2">
+				{#if passwordTarget?.password_protected}
+					<Button
+						type="button"
+						variant="outline"
+						class="text-destructive hover:text-destructive me-auto"
+						disabled={passwordBusy}
+						onclick={removePassword}
+					>
+						Remove password
+					</Button>
+				{/if}
+				<Button
+					type="button"
+					variant="ghost"
+					disabled={passwordBusy}
+					onclick={() => (passwordTarget = null)}
+				>
+					Cancel
+				</Button>
+				<Button type="submit" disabled={passwordBusy || passwordValue === ''}>
+					{#if passwordBusy}
+						<Spinner data-icon="inline-start" />
+					{/if}
+					Save password
+				</Button>
+			</div>
+		</form>
+	</Dialog.Content>
+</Dialog.Root>
 
 <AlertDialog.Root
 	open={revokeTarget !== null}
